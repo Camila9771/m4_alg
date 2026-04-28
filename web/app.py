@@ -17,7 +17,7 @@ from pydantic import BaseModel, Field
 
 
 ROOT = Path(__file__).resolve().parents[1]
-ALGORITHM_DIR = ROOT / "docs" / "5-部署算法"
+ALGORITHM_DIR = ROOT / "bm4"
 OUTPUT_DIR = ALGORITHM_DIR / "BM4Output"
 STATIC_DIR = Path(__file__).resolve().parent / "static"
 

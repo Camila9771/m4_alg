@@ -17,10 +17,12 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/*
 
 COPY web/requirements.txt /app/web/requirements.txt
+COPY bm4/requirements.txt /app/bm4/requirements.txt
 RUN python -m pip install --upgrade pip setuptools wheel \
-    && python -m pip install -r /app/web/requirements.txt
+    && python -m pip install -r /app/web/requirements.txt \
+    && python -m pip install -r /app/bm4/requirements.txt
 
-COPY docs /app/docs
+COPY bm4 /app/bm4
 COPY web /app/web
 
 EXPOSE 8000

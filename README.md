@@ -24,8 +24,8 @@ http://localhost:8000
 
 ```bash
 docker run --rm -p 8000:8000 --name bm4-web \
-  -v "$PWD/docs/5-部署算法/BM4Output:/app/docs/5-部署算法/BM4Output" \
-  -v "$PWD/docs/5-部署算法/ParamIdentificationOutput:/app/docs/5-部署算法/ParamIdentificationOutput" \
+  -v "$PWD/bm4/BM4Output:/app/bm4/BM4Output" \
+  -v "$PWD/bm4/ParamIdentificationOutput:/app/bm4/ParamIdentificationOutput" \
   bm4-web:latest
 ```
 
@@ -46,6 +46,6 @@ docker compose down
 
 - `GET /api/time-scales`：查询实时、快速、日内、日前四类时间尺度。
 - `GET /api/results/{time_scale}`：读取指定时间尺度的 BM4-2/BM4-3 算法结果。
-- `POST /api/run`：触发 `docs/5-部署算法/BM4Pipeline.py` 重新计算指定时间尺度，并返回最新结果。
+- `POST /api/run`：触发 `bm4/BM4Pipeline.py` 重新计算指定时间尺度，并返回最新结果。
 
 `time_scale` 可取 `realtime`、`fast`、`intraday`、`dayahead`。

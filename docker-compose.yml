@@ -10,6 +10,6 @@ services:
     environment:
       MPLCONFIGDIR: /tmp/matplotlib
     volumes:
-      - ./docs/5-部署算法/BM4Output:/app/docs/5-部署算法/BM4Output
-      - ./docs/5-部署算法/ParamIdentificationOutput:/app/docs/5-部署算法/ParamIdentificationOutput
+      - ./bm4/BM4Output:/app/bm4/BM4Output
+      - ./bm4/ParamIdentificationOutput:/app/bm4/ParamIdentificationOutput
     restart: unless-stopped

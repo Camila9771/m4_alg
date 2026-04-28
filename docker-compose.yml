@@ -1,0 +1,15 @@
+services:
+  bm4-web:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: bm4-web:latest
+    container_name: bm4-web
+    ports:
+      - "8000:8000"
+    environment:
+      MPLCONFIGDIR: /tmp/matplotlib
+    volumes:
+      - ./docs/5-部署算法/BM4Output:/app/docs/5-部署算法/BM4Output
+      - ./docs/5-部署算法/ParamIdentificationOutput:/app/docs/5-部署算法/ParamIdentificationOutput
+    restart: unless-stopped

@@ -2,6 +2,26 @@
 
 ## 启动
 
+推荐直接使用 Docker，在仓库根目录执行：
+
+```bash
+docker build -t bm4-web:latest .
+docker run --rm -p 8000:8000 --name bm4-web bm4-web:latest
+```
+
+如果希望算法输出写回宿主机：
+
+```bash
+docker run --rm -p 8000:8000 --name bm4-web \
+  -v "$PWD/docs/5-部署算法/BM4Output:/app/docs/5-部署算法/BM4Output" \
+  -v "$PWD/docs/5-部署算法/ParamIdentificationOutput:/app/docs/5-部署算法/ParamIdentificationOutput" \
+  bm4-web:latest
+```
+
+也可以使用 `docker compose up -d --build`。
+
+## 本地 Python 启动
+
 在仓库根目录执行：
 
 ```bash

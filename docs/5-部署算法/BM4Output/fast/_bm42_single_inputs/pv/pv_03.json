@@ -1,0 +1,33 @@
+{
+  "description": "SingleDeviceFeasibleDomain from BM4-1 identification: PV_03",
+  "resource_type": "PV",
+  "location": "node_9",
+  "global": {
+    "dim": 6,
+    "deltaT": 0.08333333333333333,
+    "tNow": 10,
+    "PVNum": 1
+  },
+  "pv_list": [
+    {
+      "id": 3,
+      "name": "PV_03",
+      "pUp": [
+        4.6361786820249185,
+        4.693467278222875,
+        4.748522038193732,
+        4.8013167588535,
+        4.851826312774495,
+        4.900026660144642
+      ],
+      "pDown": [
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0,
+        0.0
+      ]
+    }
+  ]
+}

@@ -1,0 +1,34 @@
+{
+  "description": "SingleDeviceFeasibleDomain from BM4-1 identification: EV_01",
+  "resource_type": "EV",
+  "location": "node_8",
+  "global": {
+    "dim": 24,
+    "deltaT": 1.0,
+    "tNow": "2024-03-28T10:00:00",
+    "EVNum": 1,
+    "p0": 0,
+    "redundancy": 1.5,
+    "sigma": 0.01
+  },
+  "ev_list": [
+    {
+      "id": 1,
+      "name": "EV_01",
+      "a": 1.0,
+      "pChargeUpBound": 8.356938220695984,
+      "pChargeDownBound": -8.387940989459114,
+      "pDischargeUpBound": 0.0,
+      "xUp": 0.95,
+      "xDown": 0.15,
+      "yitaCharge": 0.9393960860603376,
+      "yitaDischarge": 0.8985897857973453,
+      "x0": 0.5333334352135031,
+      "tArrive": "2024-03-28T09:00:00",
+      "tLeave": "2024-03-28T17:00:00",
+      "xExp": 0.9,
+      "batteryCapacity": 60.0,
+      "p0": 0.0
+    }
+  ]
+}

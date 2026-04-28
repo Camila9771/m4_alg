@@ -1,0 +1,25 @@
+{
+  "input": {
+    "directory": "BM4Output/fast/_bm42_single_es_02",
+    "pattern": "*.json"
+  },
+  "output": {
+    "filepath": "BM4Output/fast/BM4-2-single_resource_bounds/es/es_02_bounds.json",
+    "location": "ES_02",
+    "description": "BM4-2 单体资源调节能力计算（快速尺度）: ES_02"
+  },
+  "global": {
+    "dim": null,
+    "deltaT": null,
+    "tNow": null
+  },
+  "soc_constraint": {
+    "flag": false,
+    "epsilon": 0.0065,
+    "lcdl_file": null
+  },
+  "solver": {
+    "name": "ECOS_BB",
+    "verbose": false
+  }
+}

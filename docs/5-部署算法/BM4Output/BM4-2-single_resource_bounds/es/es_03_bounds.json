@@ -1,0 +1,32 @@
+{
+  "description": "BM4-2 单体资源调节能力计算: ES_03",
+  "resource_type": "mix",
+  "location": "ES_03",
+  "global": {
+    "dim": 3,
+    "deltaT": 0.5,
+    "tNow": "10"
+  },
+  "mixResults": {
+    "pUp": [
+      6.366176773296319,
+      6.3661767782400185,
+      6.36617677580204
+    ],
+    "pDown": [
+      4.951898477054027,
+      1.6829213448525495,
+      -2.4428944611968033
+    ],
+    "eUp": 9.549265163669189,
+    "eDown": 2.0959626803548868,
+    "containedResources": [
+      "ES"
+    ]
+  },
+  "soc_constraint": {
+    "enabled": false,
+    "epsilon": null,
+    "lcdl_type": null
+  }
+}

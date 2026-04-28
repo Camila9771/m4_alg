@@ -1,0 +1,25 @@
+{
+  "input": {
+    "directory": "BM4Output/intraday/_bm42_single_pv_01",
+    "pattern": "*.json"
+  },
+  "output": {
+    "filepath": "BM4Output/intraday/BM4-2-single_resource_bounds/pv/pv_01_bounds.json",
+    "location": "PV_01",
+    "description": "BM4-2 单体资源调节能力计算（日内尺度）: PV_01"
+  },
+  "global": {
+    "dim": null,
+    "deltaT": null,
+    "tNow": null
+  },
+  "soc_constraint": {
+    "flag": false,
+    "epsilon": 0.0065,
+    "lcdl_file": null
+  },
+  "solver": {
+    "name": "ECOS_BB",
+    "verbose": false
+  }
+}

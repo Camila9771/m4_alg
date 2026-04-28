@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>BM4 可调节潜力评估</title>
+    <link rel="stylesheet" href="/static/styles.css" />
+  </head>
+  <body>
+    <div class="app-shell">
+      <header class="topbar">
+        <div>
+          <div class="eyebrow">模块 4</div>
+          <h1>可调节潜力评估</h1>
+        </div>
+        <div class="actions">
+          <div id="scale-tabs" class="segmented" aria-label="时间尺度"></div>
+          <button id="run-btn" class="primary-btn" type="button">运行算法</button>
+        </div>
+      </header>
+
+      <main>
+        <section class="status-band">
+          <div>
+            <span class="muted">当前尺度</span>
+            <strong id="scale-title">-</strong>
+          </div>
+          <div>
+            <span class="muted">预测范围</span>
+            <strong id="scale-horizon">-</strong>
+          </div>
+          <div>
+            <span class="muted">颗粒度</span>
+            <strong id="scale-step">-</strong>
+          </div>
+          <div>
+            <span class="muted">数据源</span>
+            <strong id="summary-source">-</strong>
+          </div>
+        </section>
+
+        <section class="kpi-grid" id="kpi-grid"></section>
+
+        <section class="workspace">
+          <aside class="sidebar">
+            <div class="section-title">结果层级</div>
+            <div id="level-tabs" class="vertical-tabs"></div>
+            <div class="section-title compact">结果对象</div>
+            <div id="series-list" class="series-list"></div>
+          </aside>
+
+          <section class="panel">
+            <div class="panel-head">
+              <div>
+                <h2 id="chart-title">-</h2>
+                <p id="chart-subtitle">-</p>
+              </div>
+              <div class="legend">
+                <span><i class="line up"></i>pUp</span>
+                <span><i class="line down"></i>pDown</span>
+                <span id="baseline-legend"><i class="line base"></i>基准负荷</span>
+              </div>
+            </div>
+            <div class="chart-wrap">
+              <canvas id="bounds-chart" width="960" height="420"></canvas>
+            </div>
+            <div class="detail-grid">
+              <div>
+                <div class="section-title">能量边界</div>
+                <div id="energy-box" class="metric-pair"></div>
+              </div>
+              <div>
+                <div class="section-title">时序明细</div>
+                <div class="table-wrap">
+                  <table>
+                    <thead>
+                      <tr>
+                        <th>时段</th>
+                        <th>pDown/kW</th>
+                        <th>pUp/kW</th>
+                        <th>基准/kW</th>
+                      </tr>
+                    </thead>
+                    <tbody id="detail-body"></tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+          </section>
+        </section>
+      </main>
+    </div>
+
+    <div id="toast" class="toast" role="status"></div>
+    <script src="/static/app.js"></script>
+  </body>
+</html>

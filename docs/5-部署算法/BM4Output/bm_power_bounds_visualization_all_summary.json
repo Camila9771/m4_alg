@@ -1,0 +1,62 @@
+{
+  "realtime": {
+    "timeScale": "realtime",
+    "images": [
+      "BM4Output/realtime/visualization/bm42_single_resource_power_bounds.png",
+      "BM4Output/realtime/visualization/bm43_transformer_power_bounds.png",
+      "BM4Output/realtime/visualization/bm43_feeder_power_bounds.png",
+      "BM4Output/realtime/visualization/bm43_substation_power_bounds.png"
+    ],
+    "notes": {
+      "BM4-2": "单体设备功率上下界来自 BM4Output/<time-scale>/BM4-2-single_resource_bounds。",
+      "BM4-3台区": "台区级当前是同类聚合，功率上下界来自 BM4-3-transformer_homogeneous_bounds。",
+      "BM4-3馈线": "馈线级来自异类聚合结果，不考虑拓扑。",
+      "BM4-3变电站": "变电站级来自拓扑/潮流约束聚合结果。"
+    }
+  },
+  "fast": {
+    "timeScale": "fast",
+    "images": [
+      "BM4Output/fast/visualization/bm42_single_resource_power_bounds.png",
+      "BM4Output/fast/visualization/bm43_transformer_power_bounds.png",
+      "BM4Output/fast/visualization/bm43_feeder_power_bounds.png",
+      "BM4Output/fast/visualization/bm43_substation_power_bounds.png"
+    ],
+    "notes": {
+      "BM4-2": "单体设备功率上下界来自 BM4Output/<time-scale>/BM4-2-single_resource_bounds。",
+      "BM4-3台区": "台区级当前是同类聚合，功率上下界来自 BM4-3-transformer_homogeneous_bounds。",
+      "BM4-3馈线": "馈线级来自异类聚合结果，不考虑拓扑。",
+      "BM4-3变电站": "变电站级来自拓扑/潮流约束聚合结果。"
+    }
+  },
+  "intraday": {
+    "timeScale": "intraday",
+    "images": [
+      "BM4Output/intraday/visualization/bm42_single_resource_power_bounds.png",
+      "BM4Output/intraday/visualization/bm43_transformer_power_bounds.png",
+      "BM4Output/intraday/visualization/bm43_feeder_power_bounds.png",
+      "BM4Output/intraday/visualization/bm43_substation_power_bounds.png"
+    ],
+    "notes": {
+      "BM4-2": "单体设备功率上下界来自 BM4Output/<time-scale>/BM4-2-single_resource_bounds。",
+      "BM4-3台区": "台区级当前是同类聚合，功率上下界来自 BM4-3-transformer_homogeneous_bounds。",
+      "BM4-3馈线": "馈线级来自异类聚合结果，不考虑拓扑。",
+      "BM4-3变电站": "变电站级来自拓扑/潮流约束聚合结果。"
+    }
+  },
+  "dayahead": {
+    "timeScale": "dayahead",
+    "images": [
+      "BM4Output/dayahead/visualization/bm42_single_resource_power_bounds.png",
+      "BM4Output/dayahead/visualization/bm43_transformer_power_bounds.png",
+      "BM4Output/dayahead/visualization/bm43_feeder_power_bounds.png",
+      "BM4Output/dayahead/visualization/bm43_substation_power_bounds.png"
+    ],
+    "notes": {
+      "BM4-2": "单体设备功率上下界来自 BM4Output/<time-scale>/BM4-2-single_resource_bounds。",
+      "BM4-3台区": "台区级当前是同类聚合，功率上下界来自 BM4-3-transformer_homogeneous_bounds。",
+      "BM4-3馈线": "馈线级来自异类聚合结果，不考虑拓扑。",
+      "BM4-3变电站": "变电站级来自拓扑/潮流约束聚合结果。"
+    }
+  }
+}

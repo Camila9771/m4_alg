@@ -1,0 +1,25 @@
+{
+  "input": {
+    "directory": "BM4Output/realtime/BM4-3-transformer_homogeneous",
+    "pattern": "homogeneous_aggregation_result_pv.json"
+  },
+  "output": {
+    "filepath": "BM4Output/realtime/BM4-3-transformer_homogeneous_bounds/pv_transformer_bounds.json",
+    "location": "transformer_1_PV",
+    "description": "BM4-3 台区级同类资源功率上下界（实时尺度）: PV"
+  },
+  "global": {
+    "dim": null,
+    "deltaT": null,
+    "tNow": null
+  },
+  "soc_constraint": {
+    "flag": false,
+    "epsilon": 0.0065,
+    "lcdl_file": null
+  },
+  "solver": {
+    "name": "ECOS_BB",
+    "verbose": false
+  }
+}

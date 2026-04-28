@@ -1,0 +1,9 @@
+fastapi
+uvicorn
+pydantic
+numpy
+matplotlib
+pandas
+pvlib
+cvxpy
+ecos

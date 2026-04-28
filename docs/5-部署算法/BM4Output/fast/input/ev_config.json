@@ -1,0 +1,70 @@
+{
+  "description": "HomogeneousAggregation from BM4-1 identification",
+  "resource_type": "EV",
+  "location": "node_8",
+  "global": {
+    "dim": 6,
+    "deltaT": 0.08333333333333333,
+    "tNow": "2024-03-28T10:00:00",
+    "EVNum": 3,
+    "p0": 0,
+    "redundancy": 1.5,
+    "sigma": 0.01
+  },
+  "ev_list": [
+    {
+      "id": 1,
+      "name": "EV_01",
+      "a": 1.0,
+      "pChargeUpBound": 8.356938220695984,
+      "pChargeDownBound": -8.387940989459114,
+      "pDischargeUpBound": 0.0,
+      "xUp": 0.95,
+      "xDown": 0.15,
+      "yitaCharge": 0.9393960860603376,
+      "yitaDischarge": 0.8985897857973453,
+      "x0": 0.5333334352135031,
+      "tArrive": "2024-03-28T09:00:00",
+      "tLeave": "2024-03-28T17:00:00",
+      "xExp": 0.9,
+      "batteryCapacity": 60.0,
+      "p0": 0.0
+    },
+    {
+      "id": 2,
+      "name": "EV_02",
+      "a": 1.0,
+      "pChargeUpBound": 6.268621040214011,
+      "pChargeDownBound": -10.201560024338256,
+      "pDischargeUpBound": 0.0,
+      "xUp": 0.95,
+      "xDown": 0.14743375338487688,
+      "yitaCharge": 1.0,
+      "yitaDischarge": 1.0,
+      "x0": 0.14743375338487688,
+      "tArrive": "2024-03-28T09:00:00",
+      "tLeave": "2024-03-28T17:00:00",
+      "xExp": 0.894984825709249,
+      "batteryCapacity": 58.0,
+      "p0": 0.0
+    },
+    {
+      "id": 3,
+      "name": "EV_03",
+      "a": 1.0,
+      "pChargeUpBound": 11.220112220640681,
+      "pChargeDownBound": -9.795362164004228,
+      "pDischargeUpBound": 0.0,
+      "xUp": 0.95,
+      "xDown": 0.15,
+      "yitaCharge": 0.9543050337893189,
+      "yitaDischarge": 0.9240001383889321,
+      "x0": 0.45693706625027714,
+      "tArrive": "2024-03-28T09:00:00",
+      "tLeave": "2024-03-28T17:00:00",
+      "xExp": 0.9,
+      "batteryCapacity": 62.0,
+      "p0": 0.0
+    }
+  ]
+}

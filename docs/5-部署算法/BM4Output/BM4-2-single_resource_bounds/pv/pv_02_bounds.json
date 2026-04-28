@@ -1,0 +1,32 @@
+{
+  "description": "BM4-2 单体资源调节能力计算: PV_02",
+  "resource_type": "mix",
+  "location": "PV_02",
+  "global": {
+    "dim": 3,
+    "deltaT": 0.5,
+    "tNow": "10"
+  },
+  "mixResults": {
+    "pUp": [
+      9.904953846427246e-10,
+      1.710993686535187e-09,
+      2.252799401754903e-09
+    ],
+    "pDown": [
+      -3.59892690260936,
+      -3.598926900711949,
+      -3.598926899963847
+    ],
+    "eUp": 2.477144236466407e-09,
+    "eDown": -5.398390351642578,
+    "containedResources": [
+      "PV"
+    ]
+  },
+  "soc_constraint": {
+    "enabled": false,
+    "epsilon": null,
+    "lcdl_type": null
+  }
+}

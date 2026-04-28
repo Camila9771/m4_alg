@@ -1,0 +1,19 @@
+{
+  "description": "BM4-3 变电站级拓扑/潮流约束聚合（快速尺度，考虑网络安全约束）",
+  "network_file": "BM4Output/fast/PFinput/powerflow.json",
+  "output_file": "BM4Output/fast/PFoutput/PowerFlowAggResult.json",
+  "q_ratio": 0.1,
+  "soc_constraint": {
+    "flag": false,
+    "epsilon": 0.0065,
+    "lcdl_file": null
+  },
+  "node_resources": [
+    {
+      "bus": 9,
+      "resource_file": "BM4Output/fast/BM4-3-feeder_heterogeneous/feeder_aggregation_result.json",
+      "description": "馈线级异类聚合结果",
+      "is_generator": false
+    }
+  ]
+}

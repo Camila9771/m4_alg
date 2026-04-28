@@ -1,0 +1,25 @@
+{
+  "input": {
+    "directory": "BM4Output/dayahead/BM4-3-transformer_homogeneous",
+    "pattern": "homogeneous_aggregation_result_*.json"
+  },
+  "output": {
+    "filepath": "BM4Output/dayahead/BM4-3-feeder_heterogeneous/feeder_aggregation_result.json",
+    "location": "feeder_1",
+    "description": "BM4-3 馈线级异类资源聚合能力评估（日前尺度，不考虑拓扑约束）"
+  },
+  "global": {
+    "dim": null,
+    "deltaT": null,
+    "tNow": null
+  },
+  "soc_constraint": {
+    "flag": false,
+    "epsilon": 0.0065,
+    "lcdl_file": null
+  },
+  "solver": {
+    "name": "ECOS_BB",
+    "verbose": false
+  }
+}

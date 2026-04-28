@@ -1,0 +1,36 @@
+{
+  "description": "BM4-3 馈线级异类资源聚合能力评估（不考虑拓扑约束）",
+  "resource_type": "mix",
+  "location": "feeder_1",
+  "global": {
+    "dim": 3,
+    "deltaT": 0.5,
+    "tNow": "10"
+  },
+  "mixResults": {
+    "pUp": [
+      79.28385839009665,
+      77.17940321335743,
+      75.93817840922699
+    ],
+    "pDown": [
+      23.07236275412905,
+      16.848387660219743,
+      12.200202070060332
+    ],
+    "eUp": 116.20072000634055,
+    "eDown": 26.060476242204558,
+    "containedResources": [
+      "ES",
+      "EV",
+      "PV",
+      "RL",
+      "TCL"
+    ]
+  },
+  "soc_constraint": {
+    "enabled": false,
+    "epsilon": null,
+    "lcdl_type": null
+  }
+}

@@ -1,0 +1,32 @@
+{
+  "description": "BM4-2 EV resource feasible-domain power bounds",
+  "resource_type": "mix",
+  "location": "ev_single",
+  "global": {
+    "dim": 3,
+    "deltaT": 0.5,
+    "tNow": "2024-03-28T10:00:00"
+  },
+  "mixResults": {
+    "pUp": [
+      25.845671420739976,
+      25.845671463996368,
+      25.845671483917844
+    ],
+    "pDown": [
+      6.114284340208971,
+      6.114284371051741,
+      6.1142843865389285
+    ],
+    "eUp": 38.76850718432709,
+    "eDown": 9.17142654889982,
+    "containedResources": [
+      "EV"
+    ]
+  },
+  "soc_constraint": {
+    "enabled": false,
+    "epsilon": null,
+    "lcdl_type": null
+  }
+}

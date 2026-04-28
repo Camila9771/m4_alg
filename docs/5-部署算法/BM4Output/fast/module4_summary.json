@@ -1,0 +1,89 @@
+{
+  "timeScale": {
+    "key": "fast",
+    "name": "快速",
+    "horizon": "未来30分钟",
+    "horizonSeconds": 1800,
+    "step": "5分钟",
+    "stepSeconds": 300,
+    "dim": 6,
+    "deltaT": 0.08333333333333333,
+    "deltaTUnit": "hour"
+  },
+  "BM4-1": {
+    "role": "参数在线辨识：基于历史运行数据识别资源模型参数，不随 BM4-2/BM4-3 时间尺度重复辨识",
+    "mockHistories": "ParamIdentificationOutput/mock_histories.json",
+    "identifiedParams": "ParamIdentificationOutput/identified_params.json",
+    "generatedConfigs": [
+      "BM4Output/fast/input/es_config.json",
+      "BM4Output/fast/input/ev_config.json",
+      "BM4Output/fast/input/tcl_config.json",
+      "BM4Output/fast/input/pv_config.json",
+      "BM4Output/fast/input/rl_config.json"
+    ]
+  },
+  "BM4-2": {
+    "singleResourceBoundsDirectory": "BM4Output/fast/BM4-2-single_resource_bounds",
+    "representation": "每个单体设备各输出一份 mixResults.pUp / pDown / eUp / eDown",
+    "meaning": "单体资源/单个设备在所选时间尺度下的有功功率上下界和给定时段内有功能量上下界",
+    "outputs": [
+      "BM4Output/fast/BM4-2-single_resource_bounds/es/es_01_bounds.json",
+      "BM4Output/fast/BM4-2-single_resource_bounds/es/es_02_bounds.json",
+      "BM4Output/fast/BM4-2-single_resource_bounds/es/es_03_bounds.json",
+      "BM4Output/fast/BM4-2-single_resource_bounds/ev/ev_01_bounds.json",
+      "BM4Output/fast/BM4-2-single_resource_bounds/ev/ev_02_bounds.json",
+      "BM4Output/fast/BM4-2-single_resource_bounds/ev/ev_03_bounds.json",
+      "BM4Output/fast/BM4-2-single_resource_bounds/tcl/tcl_01_bounds.json",
+      "BM4Output/fast/BM4-2-single_resource_bounds/tcl/tcl_02_bounds.json",
+      "BM4Output/fast/BM4-2-single_resource_bounds/tcl/tcl_03_bounds.json",
+      "BM4Output/fast/BM4-2-single_resource_bounds/pv/pv_01_bounds.json",
+      "BM4Output/fast/BM4-2-single_resource_bounds/pv/pv_02_bounds.json",
+      "BM4Output/fast/BM4-2-single_resource_bounds/pv/pv_03_bounds.json",
+      "BM4Output/fast/BM4-2-single_resource_bounds/rl/rl_01_bounds.json",
+      "BM4Output/fast/BM4-2-single_resource_bounds/rl/rl_02_bounds.json",
+      "BM4Output/fast/BM4-2-single_resource_bounds/rl/rl_03_bounds.json"
+    ]
+  },
+  "businessCaliber": {
+    "powerSignConvention": "正值表示资源从电网消耗有功功率；负值表示资源向电网给出有功功率",
+    "pUp": "逐时段有功功率上界，单位通常为 kW",
+    "pDown": "逐时段有功功率下界，单位通常为 kW",
+    "powerBoundary": "任一时段满足 pDown[t] <= p[t] <= pUp[t]",
+    "eUp": "给定时段内最大有功能量，单位通常为 kWh",
+    "eDown": "给定时段内最小有功能量，单位通常为 kWh",
+    "document": "BM4业务口径说明.md"
+  },
+  "BM4-3": {
+    "台区级同类聚合": {
+      "outputDirectory": "BM4Output/fast/BM4-3-transformer_homogeneous",
+      "powerBoundsDirectory": "BM4Output/fast/BM4-3-transformer_homogeneous_bounds",
+      "representation": "每类资源输出 F/H 可行域约束矩阵，表达 F * U <= H",
+      "powerBoundsRepresentation": "每类资源额外输出 mixResults.pUp / pDown / eUp / eDown",
+      "meaning": "同一台区内同类型资源在所选时间尺度下的聚合可调节可行域；功率上下界结果由对应 F/H 结果转换得到，便于后续直接调用",
+      "powerBoundsOutputs": [
+        "BM4Output/fast/BM4-3-transformer_homogeneous_bounds/es_transformer_bounds.json",
+        "BM4Output/fast/BM4-3-transformer_homogeneous_bounds/ev_transformer_bounds.json",
+        "BM4Output/fast/BM4-3-transformer_homogeneous_bounds/tcl_transformer_bounds.json",
+        "BM4Output/fast/BM4-3-transformer_homogeneous_bounds/pv_transformer_bounds.json",
+        "BM4Output/fast/BM4-3-transformer_homogeneous_bounds/rl_transformer_bounds.json"
+      ]
+    },
+    "馈线级异类聚合": {
+      "output": "BM4Output/fast/BM4-3-feeder_heterogeneous/feeder_aggregation_result.json",
+      "representation": "mixResults.pUp / mixResults.pDown / eUp / eDown",
+      "meaning": "仅做异类资源聚合，不考虑配网拓扑、电压、线路潮流等网络约束"
+    },
+    "变电站级拓扑潮流聚合": {
+      "output": "BM4Output/fast/BM4-3-substation_powerflow/substation_powerflow_result.json",
+      "representation": "aggregationResults.pUp / pDown / eUp / eDown，并保留 baseline.p_load",
+      "meaning": "在配电网拓扑、电压和线路潮流约束下，对馈线级异类聚合能力进行安全校核与边界裁剪"
+    }
+  },
+  "resourceMapping": {
+    "储能类资源": "ES",
+    "充换电负荷": "EV",
+    "温控负荷": "TCL",
+    "分布式光伏": "PV",
+    "可中断负荷": "RL"
+  }
+}

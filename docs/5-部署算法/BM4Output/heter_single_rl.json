@@ -1,0 +1,25 @@
+{
+  "input": {
+    "directory": "BM4Output/_single_rl",
+    "pattern": "*.json"
+  },
+  "output": {
+    "filepath": "BM4Output/BM4-2-resource_bounds/rl_bounds.json",
+    "location": "rl_single",
+    "description": "BM4-2 RL resource feasible-domain power bounds"
+  },
+  "global": {
+    "dim": null,
+    "deltaT": null,
+    "tNow": null
+  },
+  "soc_constraint": {
+    "flag": false,
+    "epsilon": 0.0065,
+    "lcdl_file": null
+  },
+  "solver": {
+    "name": "ECOS_BB",
+    "verbose": false
+  }
+}

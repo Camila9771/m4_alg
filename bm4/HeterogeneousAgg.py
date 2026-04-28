@@ -16,6 +16,8 @@ def remove_rows(var, delete_rows):
 
 def load_config(config_path: str) -> Dict[str, Any]:
 	"""读取配置文件"""
+	if isinstance(config_path, dict):
+		return config_path
 	with open(config_path, 'r', encoding='utf-8') as f:
 		config = json.load(f)
 	return config
@@ -111,11 +113,8 @@ RESOURCE_CONFIG = {
 }
 
 
-def load_single_resource(filepath: str) -> Dict[str, Any]:
-	"""读取单个资源聚合结果文件"""
-	with open(filepath, 'r', encoding='utf-8') as f:
-		data = json.load(f)
-
+def load_single_resource_data(data: Dict[str, Any]) -> Dict[str, Any]:
+	"""读取单个资源聚合结果数据"""
 	resource_type = data['resource_type']
 	result = {
 		'resource_type': resource_type,
@@ -151,6 +150,13 @@ def load_single_resource(filepath: str) -> Dict[str, Any]:
 	return result
 
 
+def load_single_resource(filepath: str) -> Dict[str, Any]:
+	"""读取单个资源聚合结果文件"""
+	with open(filepath, 'r', encoding='utf-8') as f:
+		data = json.load(f)
+	return load_single_resource_data(data)
+
+
 def load_all_resources(directory: str, pattern: str = "*.json") -> Dict[str, Dict[str, Any]]:
 	"""从目录中读取所有资源聚合结果"""
 	resources = {}
@@ -164,6 +170,28 @@ def load_all_resources(directory: str, pattern: str = "*.json") -> Dict[str, Dic
 			print(f"Loaded {resource_type} from {filepath.name}")
 		except Exception as e:
 			print(f"Error loading {filepath}: {e}")
+
+	return resources
+
+
+def load_all_resources_data(resource_results: Any) -> Dict[str, Dict[str, Any]]:
+	"""从JSON数据读取所有资源聚合结果"""
+	resources = {}
+	if isinstance(resource_results, dict):
+		if 'resource_type' in resource_results:
+			items = [resource_results]
+		else:
+			items = resource_results.get('resources', resource_results)
+		if isinstance(items, dict):
+			iterator = items.values()
+		else:
+			iterator = items
+	else:
+		iterator = resource_results
+
+	for data in iterator:
+		parsed = load_single_resource_data(data)
+		resources[parsed['resource_type']] = parsed
 
 	return resources
 
@@ -334,6 +362,40 @@ def save_mix_aggregation_result(
 		soc_constraint_info: dict = None
 ):
 	"""保存异类聚合结果"""
+	result = build_mix_aggregation_result(
+		pUp=pUp,
+		pDown=pDown,
+		dim=dim,
+		deltaT=deltaT,
+		tNow=tNow,
+		location=location,
+		description=description,
+		resource_types=resource_types,
+		soc_constraint_info=soc_constraint_info,
+	)
+
+	# 确保输出目录存在
+	output_dir = Path(filepath).parent
+	output_dir.mkdir(parents=True, exist_ok=True)
+
+	with open(filepath, 'w', encoding='utf-8') as f:
+		json.dump(result, f, indent=2, ensure_ascii=False)
+
+	print(f"Saved mix aggregation result to {filepath}")
+
+
+def build_mix_aggregation_result(
+		pUp: np.ndarray,
+		pDown: np.ndarray,
+		dim: int,
+		deltaT: float,
+		tNow: str,
+		location: str = "node_1",
+		description: str = "",
+		resource_types: list = None,
+		soc_constraint_info: dict = None
+):
+	"""构造异类聚合结果JSON数据"""
 	result = {
 		"description": description,
 		"resource_type": "mix",
@@ -356,14 +418,7 @@ def save_mix_aggregation_result(
 	if soc_constraint_info:
 		result["soc_constraint"] = soc_constraint_info
 
-	# 确保输出目录存在
-	output_dir = Path(filepath).parent
-	output_dir.mkdir(parents=True, exist_ok=True)
-
-	with open(filepath, 'w', encoding='utf-8') as f:
-		json.dump(result, f, indent=2, ensure_ascii=False)
-
-	print(f"Saved mix aggregation result to {filepath}")
+	return result
 
 
 def get_solver(solver_name: str):
@@ -378,6 +433,72 @@ def get_solver(solver_name: str):
 		'CPLEX': cp.CPLEX,
 	}
 	return solvers.get(solver_name.upper(), cp.ECOS_BB)
+
+
+def run_heterogeneous_aggregation_data(config, resource_results=None):
+	"""执行异类聚合并返回JSON数据，不读写中间文件"""
+	config = load_config(config)
+	if resource_results is None:
+		input_cfg = config.get('input', {})
+		resource_results = config.get('resources') or input_cfg.get('resources')
+	if resource_results is None:
+		raise ValueError("resource_results is required for JSON-data heterogeneous aggregation")
+
+	resources = load_all_resources_data(resource_results)
+	print(f"\nLoaded resources: {list(resources.keys())}")
+
+	if not resources:
+		raise ValueError("No resources loaded")
+
+	for res_data in resources.values():
+		dim = res_data['global']['dim']
+		deltaT = res_data['global']['deltaT']
+		tNow = res_data['global'].get('tNow', '')
+		break
+
+	output_cfg = config.get('output', {})
+	solver_cfg = config.get('solver', {})
+	solver = get_solver(solver_cfg.get('name', 'ECOS_BB'))
+	verbose = solver_cfg.get('verbose', False)
+
+	opt = AggregatedOptimization(resources, config)
+	opt.build()
+	prob = opt.maximize_energy()
+	prob.solve(solver=solver, verbose=verbose)
+
+	print(f"\nMaximize - Status: {prob.status}")
+	print(f"e_up: {opt.e.value}")
+	print(f"P_up: {opt.P.value.flatten()}")
+
+	opt2 = AggregatedOptimization(resources, config)
+	opt2.build()
+	prob2 = opt2.minimize_energy()
+	prob2.solve(solver=solver, verbose=verbose)
+
+	print(f"\nMinimize - Status: {prob2.status}")
+	print(f"e_down: {opt2.e.value}")
+	print(f"P_down: {opt2.P.value.flatten()}")
+
+	pUp = opt.P.value
+	pDown = opt2.P.value
+	soc_cfg = config.get('soc_constraint', {})
+	soc_info = {
+		'enabled': soc_cfg.get('flag', False),
+		'epsilon': soc_cfg.get('epsilon', 0.0065) if soc_cfg.get('flag', False) else None,
+		'lcdl_type': 'file' if soc_cfg.get('lcdl_file') else 'horizontal' if soc_cfg.get('flag', False) else None
+	}
+
+	return build_mix_aggregation_result(
+		pUp=pUp,
+		pDown=pDown,
+		dim=dim,
+		deltaT=deltaT,
+		tNow=tNow,
+		location=output_cfg.get('location', 'node_9'),
+		description=output_cfg.get('description', 'HeterogeneousAggregationResult'),
+		resource_types=list(resources.keys()),
+		soc_constraint_info=soc_info
+	)
 
 
 def run_heterogeneous_aggregation(config_path='HeterAggInput/heter_agg_config.json'):

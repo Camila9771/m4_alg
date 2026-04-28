@@ -10,10 +10,16 @@ import time
 # %%
 # ==================== 数据读取函数 ====================
 
+def _load_json_source(source):
+    if isinstance(source, dict):
+        return source
+    with open(source, 'r', encoding='utf-8') as f:
+        return json.load(f)
+
+
 def GetLineData(filePath):
     """读取线路数据"""
-    with open(filePath, 'r') as f:
-        data = json.load(f)
+    data = _load_json_source(filePath)
 
     valid_r = [float(line['r']) for line in data['LineData'] if line['r'] is not None]
     valid_x = [float(line['x']) for line in data['LineData'] if line['x'] is not None]
@@ -51,8 +57,7 @@ def GetLineData(filePath):
 
 def GetNodeData(filePath):
     """读取节点数据"""
-    with open(filePath, 'r') as f:
-        node_data = json.load(f)
+    node_data = _load_json_source(filePath)
 
     nodeData = []
     for moment in node_data['NodeData']:
@@ -75,8 +80,7 @@ def GetNodeData(filePath):
 
 def getBasicInf(filePath):
     """读取基本信息"""
-    with open(filePath, 'r') as f:
-        file = json.load(f)
+    file = _load_json_source(filePath)
     pwscId = file['pwscId']
     Ub = float(file['Ub'])
     Sb = float(file['Sb'])
@@ -89,11 +93,8 @@ def getBasicInf(filePath):
 # %%
 # ==================== 聚合结果读取函数 ====================
 
-def load_homogeneous_result(filepath: str) -> Dict[str, Any]:
-    """读取同类聚合结果"""
-    with open(filepath, 'r', encoding='utf-8') as f:
-        data = json.load(f)
-
+def load_homogeneous_result_data(data: Dict[str, Any]) -> Dict[str, Any]:
+    """读取同类聚合结果数据"""
     resource_type = data['resource_type']
     result = {
         'resource_type': resource_type,
@@ -130,11 +131,14 @@ def load_homogeneous_result(filepath: str) -> Dict[str, Any]:
     return result
 
 
-def load_heterogeneous_result(filepath: str) -> Dict[str, Any]:
-    """读取异类聚合结果"""
-    with open(filepath, 'r', encoding='utf-8') as f:
-        data = json.load(f)
+def load_homogeneous_result(filepath: str) -> Dict[str, Any]:
+    """读取同类聚合结果文件"""
+    data = _load_json_source(filepath)
+    return load_homogeneous_result_data(data)
 
+
+def load_heterogeneous_result_data(data: Dict[str, Any]) -> Dict[str, Any]:
+    """读取异类聚合结果数据"""
     result = {
         'resource_type': 'mix',
         'location': data.get('location', 'unknown'),
@@ -150,17 +154,26 @@ def load_heterogeneous_result(filepath: str) -> Dict[str, Any]:
     return result
 
 
-def load_node_resource(filepath: str) -> Dict[str, Any]:
-    """自动识别并读取节点资源（同类或异类）"""
-    with open(filepath, 'r', encoding='utf-8') as f:
-        data = json.load(f)
+def load_heterogeneous_result(filepath: str) -> Dict[str, Any]:
+    """读取异类聚合结果文件"""
+    data = _load_json_source(filepath)
+    return load_heterogeneous_result_data(data)
 
+
+def load_node_resource_data(data: Dict[str, Any]) -> Dict[str, Any]:
+    """自动识别并读取节点资源数据（同类或异类）"""
     resource_type = data.get('resource_type', '')
 
     if resource_type == 'mix':
-        return load_heterogeneous_result(filepath)
+        return load_heterogeneous_result_data(data)
     else:
-        return load_homogeneous_result(filepath)
+        return load_homogeneous_result_data(data)
+
+
+def load_node_resource(filepath: str) -> Dict[str, Any]:
+    """自动识别并读取节点资源（同类或异类）"""
+    data = _load_json_source(filepath)
+    return load_node_resource_data(data)
 
 
 # %%
@@ -820,6 +833,47 @@ def save_powerflow_aggregation_result(
         description: str = ""
 ):
     """保存考虑潮流的聚合结果"""
+    result = build_powerflow_aggregation_result(
+        pUp=pUp,
+        pDown=pDown,
+        eUp=eUp,
+        eDown=eDown,
+        pwscId=pwscId,
+        Ub=Ub,
+        Sb=Sb,
+        dim=dim,
+        deltaT=deltaT,
+        tNow=tNow,
+        node_resources=node_resources,
+        p_baseline=p_baseline,
+        LCDL=LCDL,
+        description=description,
+    )
+
+    Path(filepath).parent.mkdir(parents=True, exist_ok=True)
+    with open(filepath, 'w', encoding='utf-8') as f:
+        json.dump(result, f, indent=2, ensure_ascii=False)
+
+    print(f"结果已保存到 {filepath}")
+
+
+def build_powerflow_aggregation_result(
+        pUp: np.ndarray,
+        pDown: np.ndarray,
+        eUp: float,
+        eDown: float,
+        pwscId: str,
+        Ub: float,
+        Sb: float,
+        dim: int,
+        deltaT: float,
+        tNow: float,
+        node_resources: Dict[int, Dict[str, Any]],
+        p_baseline: np.ndarray = None,
+        LCDL: np.ndarray = None,
+        description: str = ""
+):
+    """构造考虑潮流的聚合结果JSON数据"""
     result = {
         "description": description,
         "resource_type": "powerflow_aggregation",
@@ -851,15 +905,118 @@ def save_powerflow_aggregation_result(
     if LCDL is not None:
         result["LCDL"] = LCDL.flatten().tolist()
 
-    Path(filepath).parent.mkdir(parents=True, exist_ok=True)
-    with open(filepath, 'w', encoding='utf-8') as f:
-        json.dump(result, f, indent=2, ensure_ascii=False)
-
-    print(f"结果已保存到 {filepath}")
+    return result
 
 
 # %%
 # ==================== 主程序 ====================
+
+def _load_lcdl_for_soc(soc_config):
+    lcdl_data = soc_config.get('LCDL') or soc_config.get('lcdl')
+    if lcdl_data is not None:
+        return np.array(lcdl_data).reshape(-1, 1)
+
+    lcdl_file = soc_config.get('lcdl_file', None)
+    if lcdl_file and Path(lcdl_file).exists():
+        with open(lcdl_file, 'r', encoding='utf-8') as f:
+            file_data = json.load(f)
+        return np.array(file_data.get('LCDL', file_data.get('lcdl'))).reshape(-1, 1)
+
+    return None
+
+
+def _resolve_node_resource_data(item, node_resource_results=None):
+    if 'resource' in item:
+        return load_node_resource_data(item['resource'])
+    if 'resource_data' in item:
+        return load_node_resource_data(item['resource_data'])
+    if 'resource_file' in item:
+        return load_node_resource(item['resource_file'])
+
+    if node_resource_results is not None:
+        bus = item['bus']
+        if isinstance(node_resource_results, dict):
+            data = node_resource_results.get(bus, node_resource_results.get(str(bus)))
+        else:
+            data = node_resource_results[bus]
+        if data is not None:
+            return load_node_resource_data(data)
+
+    raise ValueError(f"节点 {item.get('bus')} 缺少 resource/resource_data/resource_file")
+
+
+def run_powerflow_aggregation_data(config, network_data=None, node_resource_results=None):
+    """执行潮流约束聚合并返回JSON数据，不读写中间文件"""
+    config = _load_json_source(config)
+    network_data = network_data or config.get('network') or config.get('network_data')
+    if network_data is None:
+        network_file = config.get('network_file')
+        if not network_file:
+            raise ValueError("network_data or network_file is required")
+        network_data = _load_json_source(network_file)
+
+    q_ratio = config.get('q_ratio', 0.1)
+    resource_configs = config['node_resources']
+    soc_config = config.get('soc_constraint', None)
+    soc_flag = soc_config.get('flag', False) if soc_config else False
+
+    node_config = NodeResourceConfig()
+    for item in resource_configs:
+        bus = item['bus']
+        is_generator = item.get('is_generator', None)
+        res_data = _resolve_node_resource_data(item, node_resource_results=node_resource_results)
+        node_config.add_resource(bus, res_data, is_generator=is_generator)
+
+    if not node_config.get_all_buses():
+        raise ValueError("No resources loaded")
+
+    optimizer = PowerFlowAggregationOptimizer(network_data, node_config, q_ratio=q_ratio)
+
+    if soc_flag:
+        epsilon = soc_config.get('epsilon', 0.1)
+        optimizer.add_soc_constraint(epsilon, LCDL=_load_lcdl_for_soc(soc_config))
+
+    print("\n" + "=" * 50)
+    print("求解功率上界（最大化）")
+    print("=" * 50)
+    pUp, eUp = optimizer.optimize(direction='max')
+    p_baseline = optimizer.p_baseline
+
+    optimizer2 = PowerFlowAggregationOptimizer(network_data, node_config, q_ratio=q_ratio)
+    if soc_flag:
+        epsilon = soc_config.get('epsilon', 0.1)
+        optimizer2.add_soc_constraint(epsilon, LCDL=_load_lcdl_for_soc(soc_config))
+
+    print("\n" + "=" * 50)
+    print("求解功率下界（最小化）")
+    print("=" * 50)
+    pDown, eDown = optimizer2.optimize(direction='min')
+
+    node_resources = {
+        bus: {
+            "type": optimizer.node_config.get_resource(bus)['resource_type'],
+            "is_generator": optimizer.node_config.is_generator(bus)
+        }
+        for bus in optimizer.node_config.get_all_buses()
+    }
+
+    return build_powerflow_aggregation_result(
+        pUp=pUp * optimizer.Sb * 1000,
+        pDown=pDown * optimizer.Sb * 1000,
+        eUp=eUp * optimizer.Sb * 1000,
+        eDown=eDown * optimizer.Sb * 1000,
+        pwscId=optimizer.pwscId,
+        Ub=optimizer.Ub,
+        Sb=optimizer.Sb,
+        dim=optimizer.dim,
+        deltaT=optimizer.deltaT,
+        tNow=optimizer.tNow,
+        node_resources=node_resources,
+        p_baseline=p_baseline * optimizer.Sb * 1000,
+        LCDL=optimizer.LCDL if optimizer.soc_constraint_enabled else None,
+        description=config.get("description", "考虑潮流约束的多节点资源聚合结果（调节能力）")
+    )
+
 
 def main_with_config(config_file: str = None):
     """从配置文件加载并执行优化"""

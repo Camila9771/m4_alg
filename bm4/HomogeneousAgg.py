@@ -17,6 +17,8 @@ from pathlib import Path
 # np.random.seed(0)
 # %%
 def load_config(filepath):
+    if isinstance(filepath, dict):
+        return filepath
     with open(filepath, "r", encoding="utf-8") as f:
         config = json.load(f)
     return config
@@ -352,7 +354,7 @@ def getRLGroupFromJson(filepath):
 
 
 # %%
-def run_homogeneous_aggregation(inputFilePath, outputFilePath=None):
+def run_homogeneous_aggregation_data(inputFilePath):
     config = load_config(inputFilePath)
     description = config["description"]
     resource_type = config["resource_type"]
@@ -431,6 +433,13 @@ def run_homogeneous_aggregation(inputFilePath, outputFilePath=None):
             "global": {"dim": dim, "deltaT": deltaT, "tNow": tNow},
             "FHResults": {"F": FRF.tolist(), "H": FRH.tolist()},
         }
+
+    return result
+
+
+def run_homogeneous_aggregation(inputFilePath, outputFilePath=None):
+    result = run_homogeneous_aggregation_data(inputFilePath)
+    resource_type = result["resource_type"]
 
     if outputFilePath is None:
         outputFilePath = (

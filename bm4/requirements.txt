@@ -1,0 +1,14 @@
+# BM4 algorithm runtime dependencies
+# Python runtime baseline: Python 3.12.x
+#
+# Notes:
+# - cvxpy is used by HomogeneousAgg/HeterogeneousAgg/PFAgg and Ref/VB.py, Ref/VG.py.
+# - ecos is required so cvxpy.installed_solvers() includes ECOS and ECOS_BB.
+# - pandas and pvlib are required by Ref/PVCluster.py.
+
+numpy>=1.26,<3
+cvxpy>=1.5,<2
+ecos>=2.0.14,<3
+matplotlib>=3.8,<4
+pandas>=2.2,<3
+pvlib>=0.10,<1

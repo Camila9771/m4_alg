@@ -3,8 +3,8 @@
   "resource_type": "ES",
   "location": "node_7",
   "global": {
-    "dim": 24,
-    "deltaT": 1.0,
+    "dim": 6,
+    "deltaT": 0.08333333333333333,
     "tNow": 10,
     "ESNum": 3,
     "p0": 0,

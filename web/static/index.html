@@ -30,8 +30,8 @@
             <strong id="scale-horizon">-</strong>
           </div>
           <div>
-            <span class="muted">颗粒度</span>
-            <strong id="scale-step">-</strong>
+            <span class="muted">当前路径</span>
+            <strong id="current-path">-</strong>
           </div>
           <div>
             <span class="muted">数据源</span>
@@ -39,14 +39,18 @@
           </div>
         </section>
 
-        <section class="kpi-grid" id="kpi-grid"></section>
-
         <section class="workspace">
           <aside class="sidebar">
-            <div class="section-title">结果层级</div>
-            <div id="level-tabs" class="vertical-tabs"></div>
-            <div class="section-title compact">结果对象</div>
-            <div id="series-list" class="series-list"></div>
+            <div class="section-title tree-title">
+              <span>拓扑层级</span>
+              <span class="tree-actions">
+                <button id="expand-all-btn" type="button">全部展开</button>
+                <button id="collapse-all-btn" type="button">全部折叠</button>
+              </span>
+            </div>
+            <div id="topology-tree" class="topology-tree"></div>
+            <div class="section-title compact">当前对象</div>
+            <div id="object-summary" class="object-summary"></div>
           </aside>
 
           <section class="panel">
@@ -61,6 +65,7 @@
                 <span id="baseline-legend"><i class="line base"></i>基准负荷</span>
               </div>
             </div>
+            <section class="kpi-grid object-kpi-grid" id="object-kpi-grid"></section>
             <div class="chart-wrap">
               <canvas id="bounds-chart" width="960" height="420"></canvas>
             </div>
@@ -70,6 +75,12 @@
                 <div id="energy-box" class="metric-pair"></div>
               </div>
               <div>
+                <div class="section-title">下级构成</div>
+                <div id="children-list" class="children-list"></div>
+              </div>
+            </div>
+            <div class="detail-grid table-section">
+              <div class="table-panel">
                 <div class="section-title">时序明细</div>
                 <div class="table-wrap">
                   <table>

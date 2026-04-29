@@ -186,15 +186,21 @@ def normalize_series(
             }
         )
 
+    if level == "substation" and data.get("pwscId"):
+        title = f"变电站 {data['pwscId']}"
+    else:
+        title = data.get("location") or source.stem
+
     return {
         "id": source.stem,
         "level": level,
-        "title": data.get("location") or source.stem,
+        "title": title,
         "description": data.get("description") or RESULT_DESCRIPTIONS.get(level),
         "resourceType": resource_type,
         "resourceLabel": RESOURCE_LABELS.get(resource_type, resource_type),
         "source": rel(source),
         "global": data.get("global") or {},
+        "networkId": data.get("pwscId"),
         "containedResources": contained,
         "stats": stats_for_bounds(bounds),
         "points": series_points,

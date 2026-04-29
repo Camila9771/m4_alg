@@ -2,15 +2,24 @@ const state = {
   timeScales: [],
   timeScale: "fast",
   payload: null,
-  level: "substation",
-  selectedId: null,
+  selectedNodeId: null,
+  expandedNodeIds: new Set(["substation:demo", "feeder:feeder_1", "transformer:transformer_1"]),
 };
 
 const levelLabels = {
   single: "BM4-2 单体资源",
   transformer: "BM4-3 台区同类聚合",
+  transformerTotal: "台区汇总",
   feeder: "BM4-3 馈线异类聚合",
   substation: "BM4-3 变电站约束聚合",
+};
+
+const topologyLabels = {
+  substation: "站",
+  feeder: "线",
+  transformer: "台区",
+  transformerResource: "同类聚合",
+  single: "单体资源",
 };
 
 const colors = {
@@ -55,17 +64,173 @@ function currentScaleMeta() {
   return state.payload?.timeScale || state.timeScales.find((item) => item.key === state.timeScale) || {};
 }
 
-function getLevelSeries(level = state.level) {
-  const results = state.payload?.results || {};
-  const value = results[level];
+function asArray(value) {
   if (!value) return [];
   return Array.isArray(value) ? value : [value];
 }
 
+function getLevelSeries(level) {
+  const results = state.payload?.results || {};
+  const value = results[level];
+  return asArray(value);
+}
+
+function sumValues(values) {
+  const nums = values.filter((value) => value !== null && value !== undefined && !Number.isNaN(Number(value))).map(Number);
+  return nums.length ? nums.reduce((total, value) => total + value, 0) : null;
+}
+
+function statsFromPoints(points, eUp, eDown) {
+  const pUp = points.map((point) => point.pUp).filter((value) => value !== null && value !== undefined);
+  const pDown = points.map((point) => point.pDown).filter((value) => value !== null && value !== undefined);
+  return {
+    maxPUp: pUp.length ? Math.max(...pUp) : null,
+    minPDown: pDown.length ? Math.min(...pDown) : null,
+    avgPUp: pUp.length ? pUp.reduce((total, value) => total + value, 0) / pUp.length : null,
+    avgPDown: pDown.length ? pDown.reduce((total, value) => total + value, 0) / pDown.length : null,
+    eUp,
+    eDown,
+  };
+}
+
+function buildSyntheticSeries(id, title, description, children) {
+  const series = children.map((child) => child.series).filter(Boolean);
+  const template = series[0];
+  if (!template) return null;
+  const points = template.points.map((point, index) => ({
+    ...point,
+    pUp: sumValues(series.map((item) => item.points[index]?.pUp)),
+    pDown: sumValues(series.map((item) => item.points[index]?.pDown)),
+    baseline: sumValues(series.map((item) => item.points[index]?.baseline)),
+  }));
+  const eUp = sumValues(series.map((item) => item.stats?.eUp));
+  const eDown = sumValues(series.map((item) => item.stats?.eDown));
+  return {
+    id,
+    level: "transformerTotal",
+    title,
+    description,
+    resourceType: "MIX",
+    resourceLabel: "台区汇总",
+    source: "由当前台区5类同类聚合结果汇总",
+    global: template.global,
+    containedResources: series.map((item) => item.resourceType),
+    stats: statsFromPoints(points, eUp, eDown),
+    points,
+  };
+}
+
+function transformerNameFromTitle(title) {
+  const match = String(title || "").match(/^(transformer_\d+)/i);
+  return match ? match[1] : "transformer_1";
+}
+
+function sortByResource(items) {
+  const order = ["ES", "EV", "TCL", "PV", "RL"];
+  const rank = (item) => {
+    const index = order.indexOf(item.resourceType);
+    return index === -1 ? order.length : index;
+  };
+  return [...items].sort((a, b) => rank(a) - rank(b) || String(a.title).localeCompare(String(b.title), "zh-CN"));
+}
+
+function buildTopology() {
+  const results = state.payload?.results || {};
+  const substation = results.substation;
+  const feeder = results.feeder;
+  const transformerSeries = sortByResource(getLevelSeries("transformer"));
+  const singleSeries = sortByResource(getLevelSeries("single"));
+  const transformerName = transformerNameFromTitle(transformerSeries[0]?.title);
+
+  const resourceNodes = transformerSeries.map((series) => {
+    const singles = singleSeries
+      .filter((item) => item.resourceType === series.resourceType)
+      .map((item) => ({
+        id: `single:${item.id}`,
+        kind: "single",
+        title: item.title,
+        series: item,
+        children: [],
+      }));
+    return {
+      id: `transformer-resource:${series.resourceType}`,
+      kind: "transformerResource",
+      title: series.resourceLabel,
+      series,
+      children: singles,
+    };
+  });
+
+  const transformerNode = {
+    id: `transformer:${transformerName}`,
+    kind: "transformer",
+    title: transformerName,
+    series: buildSyntheticSeries(
+      `transformer-total:${transformerName}`,
+      transformerName,
+      "演示台区汇总：当前按5类同类聚合结果合成，正式多台区需要真实拓扑归属数据。",
+      resourceNodes,
+    ),
+    children: resourceNodes,
+  };
+
+  const feederNode = {
+    id: "feeder:feeder_1",
+    kind: "feeder",
+    title: feeder?.title || "feeder_1",
+    series: feeder,
+    children: [transformerNode],
+  };
+
+  return [
+    {
+      id: "substation:demo",
+      kind: "substation",
+      title: substation?.title || "演示变电站",
+      series: substation,
+      children: [feederNode],
+    },
+  ];
+}
+
+function flattenTree(nodes) {
+  return nodes.flatMap((node) => [node, ...flattenTree(node.children || [])]);
+}
+
+function pathToNode(nodes, targetId, ancestors = []) {
+  for (const node of nodes) {
+    const path = [...ancestors, node];
+    if (node.id === targetId) return path;
+    const childPath = pathToNode(node.children || [], targetId, path);
+    if (childPath) return childPath;
+  }
+  return null;
+}
+
+function expandableNodeIds(nodes) {
+  return flattenTree(nodes)
+    .filter((node) => node.children?.length)
+    .map((node) => node.id);
+}
+
 function getSelectedSeries() {
-  const series = getLevelSeries();
-  if (!series.length) return null;
-  return series.find((item) => item.id === state.selectedId) || series[0];
+  return getSelectedNode()?.series || null;
+}
+
+function getSelectedNode() {
+  const nodes = flattenTree(buildTopology());
+  if (!nodes.length) return null;
+  if (!state.selectedNodeId || !nodes.some((node) => node.id === state.selectedNodeId)) {
+    state.selectedNodeId = nodes[0].id;
+  }
+  return nodes.find((node) => node.id === state.selectedNodeId) || nodes[0];
+}
+
+function selectedPathText() {
+  const tree = buildTopology();
+  const selected = getSelectedNode();
+  if (!selected) return "-";
+  return (pathToNode(tree, selected.id) || [selected]).map((node) => node.title).join(" / ");
 }
 
 function renderScaleTabs() {
@@ -85,68 +250,126 @@ function renderScaleTabs() {
   });
 }
 
-function renderLevelTabs() {
-  const wrap = $("#level-tabs");
-  wrap.innerHTML = "";
-  Object.entries(levelLabels).forEach(([key, label]) => {
-    const count = getLevelSeries(key).length;
-    const button = document.createElement("button");
-    button.type = "button";
-    button.textContent = `${label} (${count})`;
-    button.className = key === state.level ? "active" : "";
-    button.addEventListener("click", () => {
-      state.level = key;
-      state.selectedId = null;
-      renderDashboard();
-    });
-    wrap.appendChild(button);
-  });
+function expandAllTopology() {
+  state.expandedNodeIds = new Set(expandableNodeIds(buildTopology()));
+  renderDashboard();
 }
 
-function renderSeriesList() {
-  const wrap = $("#series-list");
-  const series = getLevelSeries();
+function collapseAllTopology() {
+  state.expandedNodeIds = new Set();
+  renderDashboard();
+}
+
+function nodeMetaText(node) {
+  const children = node.children?.length || 0;
+  const stats = node.series?.stats || {};
+  const parts = [];
+  if (children) parts.push(`${children} 个下级`);
+  if (stats.maxPUp !== null && stats.maxPUp !== undefined) parts.push(`pUp ${formatNumber(stats.maxPUp)} kW`);
+  if (!parts.length && node.series?.resourceLabel) parts.push(node.series.resourceLabel);
+  return parts.join(" · ");
+}
+
+function renderTreeNode(node, depth = 0) {
+  const hasChildren = Boolean(node.children?.length);
+  const isExpanded = state.expandedNodeIds.has(node.id);
+  const toggleLabel = hasChildren ? (isExpanded ? "−" : "+") : "";
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = `tree-node ${node.id === state.selectedNodeId ? "active" : ""}`;
+  button.style.setProperty("--depth", depth);
+  button.innerHTML = `
+    <span class="tree-toggle">${toggleLabel}</span>
+    <span class="tree-kind">${topologyLabels[node.kind] || node.kind}</span>
+    <span class="tree-main">${node.title}</span>
+    <span class="tree-meta">${nodeMetaText(node)}</span>
+  `;
+  button.addEventListener("click", (event) => {
+    if (event.target.closest(".tree-toggle") && hasChildren) {
+      if (isExpanded) state.expandedNodeIds.delete(node.id);
+      else state.expandedNodeIds.add(node.id);
+      renderDashboard();
+      return;
+    }
+    state.selectedNodeId = node.id;
+    renderDashboard();
+  });
+
+  const fragment = document.createDocumentFragment();
+  fragment.appendChild(button);
+  if (isExpanded) {
+    (node.children || []).forEach((child) => fragment.appendChild(renderTreeNode(child, depth + 1)));
+  }
+  return fragment;
+}
+
+function renderTopologyTree() {
+  const wrap = $("#topology-tree");
+  const tree = buildTopology();
   wrap.innerHTML = "";
-  if (!series.length) {
-    wrap.innerHTML = '<div class="muted">暂无结果</div>';
+  if (!tree.length) {
+    wrap.innerHTML = '<div class="muted">暂无拓扑结果</div>';
     return;
   }
-  if (!state.selectedId || !series.some((item) => item.id === state.selectedId)) {
-    state.selectedId = series[0].id;
+  if (!state.selectedNodeId) state.selectedNodeId = tree[0].id;
+  tree.forEach((node) => wrap.appendChild(renderTreeNode(node)));
+}
+
+function renderObjectSummary() {
+  const node = getSelectedNode();
+  const series = node?.series;
+  if (!node || !series) {
+    $("#object-summary").innerHTML = '<div class="muted">暂无对象</div>';
+    return;
   }
-  series.forEach((item) => {
+  $("#object-summary").innerHTML = `
+    <strong>${node.title}</strong>
+    <span>${topologyLabels[node.kind] || node.kind} · ${series.resourceLabel || "-"} · ${series.source || "-"}</span>
+  `;
+}
+
+function renderChildrenList() {
+  const node = getSelectedNode();
+  const children = node?.children || [];
+  const wrap = $("#children-list");
+  if (!children.length) {
+    wrap.innerHTML = '<div class="muted">无下级对象</div>';
+    return;
+  }
+  wrap.innerHTML = "";
+  children.forEach((child) => {
     const button = document.createElement("button");
     button.type = "button";
-    button.className = `series-item ${item.id === state.selectedId ? "active" : ""}`;
-    button.innerHTML = `<strong>${item.title}</strong><span>${item.resourceLabel} · ${formatNumber(item.stats.maxPUp)} / ${formatNumber(item.stats.minPDown)} kW</span>`;
+    button.className = "child-item";
+    button.innerHTML = `
+      <span>${topologyLabels[child.kind] || child.kind}</span>
+      <strong>${child.title}</strong>
+      <small>${nodeMetaText(child)}</small>
+    `;
     button.addEventListener("click", () => {
-      state.selectedId = item.id;
+      state.selectedNodeId = child.id;
       renderDashboard();
     });
     wrap.appendChild(button);
   });
 }
 
-function kpiItems() {
-  const kpis = state.payload?.kpis || {};
-  const sub = kpis.substation || {};
-  const feeder = kpis.feeder || {};
-  const single = kpis.single || {};
-  const transformer = kpis.transformer || {};
+function objectKpiItems() {
+  const node = getSelectedNode();
+  const series = node?.series || {};
+  const stats = series.stats || {};
   return [
-    ["变电站 pUp 峰值", `${formatNumber(sub.maxPUp)} kW`],
-    ["变电站 pDown 谷值", `${formatNumber(sub.minPDown)} kW`],
-    ["单体设备数量", `${single.count || 0}`],
-    ["台区资源类型", `${transformer.count || 0}`],
-    ["馈线 eUp", `${formatNumber(feeder.eUp)} kWh`],
-    ["馈线 eDown", `${formatNumber(feeder.eDown)} kWh`],
-    ["单体合计 eUp", `${formatNumber(single.totalEUp)} kWh`],
-    ["单体合计 eDown", `${formatNumber(single.totalEDown)} kWh`],
+    ["对象层级", topologyLabels[node?.kind] || "-"],
+    ["下级数量", `${node?.children?.length || 0}`],
+    ["pUp 峰值", `${formatNumber(stats.maxPUp)} kW`],
+    ["pDown 谷值", `${formatNumber(stats.minPDown)} kW`],
+    ["eUp", `${formatNumber(stats.eUp, 3)} kWh`],
+    ["eDown", `${formatNumber(stats.eDown, 3)} kWh`],
   ];
 }
 
-function renderKpis() {
-  $("#kpi-grid").innerHTML = kpiItems()
+function renderObjectKpis() {
+  $("#object-kpi-grid").innerHTML = objectKpiItems()
     .map(([label, value]) => `<div class="kpi"><span>${label}</span><strong>${value}</strong></div>`)
     .join("");
 }
@@ -154,8 +377,8 @@ function renderKpis() {
 function renderHeader() {
   const scale = currentScaleMeta();
   $("#scale-title").textContent = `${scale.name || "-"} · ${scale.key || state.timeScale}`;
-  $("#scale-horizon").textContent = scale.horizon || "-";
-  $("#scale-step").textContent = `${scale.step || "-"} · dim ${scale.dim || "-"}`;
+  $("#scale-horizon").textContent = `${scale.horizon || "-"} · ${scale.step || "-"} · dim ${scale.dim || "-"}`;
+  $("#current-path").textContent = selectedPathText();
   $("#summary-source").textContent = state.payload?.summarySource || "-";
 }
 
@@ -303,21 +526,24 @@ function drawLine(ctx, points, key, x, y, color, dashed) {
 }
 
 function renderChartPanel() {
+  const node = getSelectedNode();
   const series = getSelectedSeries();
-  $("#chart-title").textContent = series ? `${levelLabels[state.level]} · ${series.title}` : levelLabels[state.level];
+  const levelLabel = series ? levelLabels[series.level] || topologyLabels[node?.kind] || "结果对象" : "结果对象";
+  $("#chart-title").textContent = series ? `${topologyLabels[node?.kind] || levelLabel} · ${series.title}` : levelLabel;
   $("#chart-subtitle").textContent = series?.description || "";
   $("#baseline-legend").style.display = series?.points?.some((point) => point.baseline !== null) ? "" : "none";
+  renderObjectKpis();
   renderEnergy(series);
+  renderChildrenList();
   renderTable(series);
   window.requestAnimationFrame(() => drawChart(series));
 }
 
 function renderDashboard() {
   renderScaleTabs();
+  renderTopologyTree();
+  renderObjectSummary();
   renderHeader();
-  renderKpis();
-  renderLevelTabs();
-  renderSeriesList();
   renderChartPanel();
 }
 
@@ -333,8 +559,8 @@ async function loadResults() {
   try {
     const data = await fetchJson(`/api/results/${state.timeScale}`);
     state.payload = data;
-    if (!getLevelSeries(state.level).length) state.level = "substation";
-    state.selectedId = null;
+    state.selectedNodeId = null;
+    state.expandedNodeIds = new Set(["substation:demo", "feeder:feeder_1", "transformer:transformer_1"]);
     renderDashboard();
   } catch (error) {
     showToast(error.message);
@@ -352,7 +578,8 @@ async function runAlgorithm() {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ timeScale: state.timeScale }),
     });
-    state.selectedId = null;
+    state.selectedNodeId = null;
+    state.expandedNodeIds = new Set(["substation:demo", "feeder:feeder_1", "transformer:transformer_1"]);
     renderDashboard();
     showToast("算法运行完成");
   } catch (error) {
@@ -365,6 +592,8 @@ async function runAlgorithm() {
 
 async function init() {
   $("#run-btn").addEventListener("click", runAlgorithm);
+  $("#expand-all-btn").addEventListener("click", expandAllTopology);
+  $("#collapse-all-btn").addEventListener("click", collapseAllTopology);
   window.addEventListener("resize", () => drawChart(getSelectedSeries()));
   await loadTimeScales();
   renderScaleTabs();

@@ -129,7 +129,6 @@ h2 {
 }
 
 .status-band,
-.kpi-grid,
 .workspace {
   display: grid;
   gap: 12px;
@@ -164,12 +163,19 @@ h2 {
 }
 
 .kpi-grid {
+  display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.object-kpi-grid {
+  grid-template-columns: repeat(6, minmax(0, 1fr));
   margin-bottom: 14px;
 }
 
 .kpi {
-  padding: 14px;
+  padding: 12px;
   border: 1px solid var(--line);
   border-radius: 8px;
   background: var(--panel);
@@ -183,13 +189,13 @@ h2 {
 
 .kpi strong {
   display: block;
-  margin-top: 7px;
-  font-size: 22px;
+  margin-top: 6px;
+  font-size: 18px;
   line-height: 1.15;
 }
 
 .workspace {
-  grid-template-columns: 280px minmax(0, 1fr);
+  grid-template-columns: 340px minmax(0, 1fr);
   align-items: start;
 }
 
@@ -204,7 +210,7 @@ h2 {
 .sidebar {
   position: sticky;
   top: 16px;
-  padding: 14px;
+  padding: 12px;
 }
 
 .section-title {
@@ -212,6 +218,32 @@ h2 {
   color: var(--muted);
   font-size: 12px;
   font-weight: 700;
+}
+
+.tree-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.tree-actions {
+  display: flex;
+  gap: 4px;
+}
+
+.tree-actions button {
+  padding: 2px 6px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  color: #36536f;
+  background: #fff;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.tree-actions button:hover {
+  background: #eef4fa;
 }
 
 .section-title.compact {
@@ -230,39 +262,132 @@ h2 {
   text-align: left;
 }
 
-.series-list {
+.series-list,
+.topology-tree {
   display: grid;
-  gap: 7px;
+  gap: 2px;
   max-height: 500px;
   overflow: auto;
   padding-right: 2px;
 }
 
-.series-item {
+.series-item,
+.tree-node,
+.child-item {
   width: 100%;
-  padding: 10px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
+  border: 0;
+  background: transparent;
   text-align: left;
+  cursor: pointer;
 }
 
-.series-item.active {
-  border-color: #b7cbe3;
+.tree-node {
+  display: grid;
+  grid-template-columns: 18px 50px minmax(92px, 1fr) minmax(96px, auto);
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+  padding: 5px 8px 5px calc(8px + var(--depth) * 16px);
+  border-radius: 6px;
+}
+
+.series-item.active,
+.tree-node.active {
   background: var(--blue-soft);
 }
 
 .series-item strong,
-.series-item span {
+.series-item span,
+.tree-main,
+.tree-meta,
+.child-item strong,
+.child-item small,
+.child-item span,
+.object-summary strong,
+.object-summary span {
   display: block;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.series-item span {
-  margin-top: 4px;
+.series-item span,
+.tree-meta,
+.child-item small,
+.object-summary span {
   color: var(--muted);
   font-size: 12px;
+}
+
+.tree-main {
+  font-weight: 650;
+  font-size: 13px;
+}
+
+.tree-kind {
+  display: block;
+  color: #36536f;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.tree-toggle {
+  display: grid;
+  width: 18px;
+  height: 18px;
+  place-items: center;
+  border-radius: 4px;
+  color: #36536f;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.tree-toggle:not(:empty) {
+  background: #eef4fa;
+}
+
+.tree-toggle:not(:empty):hover {
+  background: #dceaf7;
+}
+
+.tree-meta {
+  text-align: right;
+}
+
+.object-summary {
+  display: grid;
+  gap: 3px;
+  padding: 9px 10px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: #fbfcfe;
+}
+
+.object-summary strong {
+  font-size: 13px;
+}
+
+.children-list {
+  display: grid;
+  gap: 8px;
+  max-height: 220px;
+  overflow: auto;
+}
+
+.child-item {
+  display: grid;
+  gap: 3px;
+  padding: 9px 10px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: #fff;
+}
+
+.child-item span {
+  color: var(--green);
+  font-size: 12px;
+  font-weight: 700;
 }
 
 .panel {
@@ -334,6 +459,14 @@ h2 {
   grid-template-columns: 280px minmax(0, 1fr);
   gap: 16px;
   margin-top: 16px;
+}
+
+.detail-grid.table-section {
+  grid-template-columns: 1fr;
+}
+
+.table-panel {
+  min-width: 0;
 }
 
 .metric-pair {
@@ -430,6 +563,7 @@ th {
 
   .status-band,
   .kpi-grid,
+  .object-kpi-grid,
   .workspace,
   .detail-grid {
     grid-template-columns: 1fr;

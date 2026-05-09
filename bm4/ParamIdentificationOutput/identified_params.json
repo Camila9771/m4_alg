@@ -9,60 +9,60 @@
     {
       "id": 1,
       "name": "ES_01",
-      "capacity": 40.0,
+      "capacity": 160.0,
       "a": 1.0,
-      "pChargeUpBound": 3.8223059996418836,
-      "pChargeDownBound": -4.166974421959418,
-      "pDischargeUpBound": 0.0,
+      "pChargeUpBound": 50.0,
+      "pChargeDownBound": 0.0,
+      "pDischargeUpBound": 50.0,
       "xUp": 0.95,
       "xDown": 0.15,
-      "yitaCharge": 0.928888220931598,
-      "yitaDischarge": 0.8957347877622249,
-      "x0": 0.3536590307347142
+      "yitaCharge": 0.95,
+      "yitaDischarge": 0.93,
+      "x0": 0.4268279569892479
     },
     {
       "id": 2,
       "name": "ES_02",
-      "capacity": 39.0,
+      "capacity": 180.0,
       "a": 1.0,
-      "pChargeUpBound": 6.106575357962661,
-      "pChargeDownBound": -5.229174904057761,
-      "pDischargeUpBound": 0.0,
+      "pChargeUpBound": 50.0,
+      "pChargeDownBound": 0.0,
+      "pDischargeUpBound": 50.0,
       "xUp": 0.95,
       "xDown": 0.15,
-      "yitaCharge": 0.9541804753575153,
-      "yitaDischarge": 1.0,
-      "x0": 0.2113325928012154
+      "yitaCharge": 0.96,
+      "yitaDischarge": 0.94,
+      "x0": 0.5092671394799042
     },
     {
       "id": 3,
       "name": "ES_03",
-      "capacity": 41.0,
+      "capacity": 200.00000000000006,
       "a": 1.0,
-      "pChargeUpBound": 6.366176776814612,
-      "pChargeDownBound": -5.954774601239201,
-      "pDischargeUpBound": 0.0,
+      "pChargeUpBound": 50.0,
+      "pChargeDownBound": 0.0,
+      "pDischargeUpBound": 50.0,
       "xUp": 0.95,
       "xDown": 0.15,
-      "yitaCharge": 0.9780708499891313,
-      "yitaDischarge": 0.956164823249295,
-      "x0": 0.1
+      "yitaCharge": 0.97,
+      "yitaDischarge": 0.95,
+      "x0": 0.5747368421052632
     }
   ],
   "EV": [
     {
       "id": 1,
       "name": "EV_01",
-      "capacity": 60.0,
+      "capacity": 50.0,
       "a": 1.0,
-      "pChargeUpBound": 8.356938220695984,
-      "pChargeDownBound": -8.387940989459114,
-      "pDischargeUpBound": 0.0,
+      "pChargeUpBound": 20.0,
+      "pChargeDownBound": 0.0,
+      "pDischargeUpBound": 20.0,
       "xUp": 0.95,
       "xDown": 0.15,
-      "yitaCharge": 0.9393960860603376,
-      "yitaDischarge": 0.8985897857973453,
-      "x0": 0.5333334352135031,
+      "yitaCharge": 0.93,
+      "yitaDischarge": 0.9,
+      "x0": 0.1604444444444455,
       "tArrive": "2024-03-28T09:00:00",
       "tLeave": "2024-03-28T17:00:00",
       "xExp": 0.9
@@ -70,16 +70,16 @@
     {
       "id": 2,
       "name": "EV_02",
-      "capacity": 58.0,
+      "capacity": 70.0,
       "a": 1.0,
-      "pChargeUpBound": 6.268621040214011,
-      "pChargeDownBound": -10.201560024338256,
-      "pDischargeUpBound": 0.0,
+      "pChargeUpBound": 20.0,
+      "pChargeDownBound": 0.0,
+      "pDischargeUpBound": 20.0,
       "xUp": 0.95,
       "xDown": 0.15,
-      "yitaCharge": 1.0,
-      "yitaDischarge": 1.0,
-      "x0": 0.14743375338487688,
+      "yitaCharge": 0.94,
+      "yitaDischarge": 0.91,
+      "x0": 0.3767974882260583,
       "tArrive": "2024-03-28T09:00:00",
       "tLeave": "2024-03-28T17:00:00",
       "xExp": 0.9
@@ -87,16 +87,16 @@
     {
       "id": 3,
       "name": "EV_03",
-      "capacity": 62.0,
+      "capacity": 90.00000000000003,
       "a": 1.0,
-      "pChargeUpBound": 11.220112220640681,
-      "pChargeDownBound": -9.795362164004228,
-      "pDischargeUpBound": 0.0,
+      "pChargeUpBound": 20.0,
+      "pChargeDownBound": 0.0,
+      "pDischargeUpBound": 20.0,
       "xUp": 0.95,
       "xDown": 0.15,
-      "yitaCharge": 0.9543050337893189,
-      "yitaDischarge": 0.9240001383889321,
-      "x0": 0.45693706625027714,
+      "yitaCharge": 0.95,
+      "yitaDischarge": 0.92,
+      "x0": 0.4965217391304344,
       "tArrive": "2024-03-28T09:00:00",
       "tLeave": "2024-03-28T17:00:00",
       "xExp": 0.9
@@ -106,61 +106,58 @@
     {
       "id": 1,
       "name": "TCL_01",
-      "Ra": 1.1537721745394562,
-      "Ca": 3.497408114012674,
-      "Rm": 0.9230177396315651,
-      "Cm": 20.0,
-      "yita": 1.6301364584916391,
-      "pUpBound": 1.4000000000000001,
+      "Ra": 2.0,
+      "Ca": 3.0,
+      "Rm": 1.6,
+      "Cm": 12.0,
+      "yita": 2.3055458709063545,
+      "pUpBound": 2.0,
       "xUp": 28.0,
       "xDown": 24.0,
-      "Ta0": 24.814528181325887,
-      "Tm0": 24.814528181325887,
+      "Ta0": 25.327426930806894,
+      "Tm0": 25.327426930806894,
       "model": {
-        "a": 0.8570369874774677,
-        "b": 0.12390922200875396,
-        "c": -0.23304921892877667,
-        "d": 0.3205685577184085
+        "type": "first_order_thermal_cop",
+        "equation": "T_next = T + deltaT / Ca * ((T_out - T) / Ra - yita * P)",
+        "sampleCount": 19
       }
     },
     {
       "id": 2,
       "name": "TCL_02",
-      "Ra": 1.1401176966779911,
-      "Ca": 3.665450196177796,
-      "Rm": 0.912094157342393,
-      "Cm": 20.0,
-      "yita": 1.7247358523392893,
-      "pUpBound": 1.5,
+      "Ra": 2.1,
+      "Ca": 3.2,
+      "Rm": 1.7,
+      "Cm": 12.8,
+      "yita": 2.6101447293745004,
+      "pUpBound": 2.2,
       "xUp": 28.0,
       "xDown": 24.0,
-      "Ta0": 25.933064947689413,
-      "Tm0": 25.933064947689413,
+      "Ta0": 25.039584474469777,
+      "Tm0": 25.039584474469777,
       "model": {
-        "a": 0.8635911079841209,
-        "b": 0.11964457039245989,
-        "c": -0.23526930663766538,
-        "d": 0.27661185447599074
+        "type": "first_order_thermal_cop",
+        "equation": "T_next = T + deltaT / Ca * ((T_out - T) / Ra - yita * P)",
+        "sampleCount": 15
       }
     },
     {
       "id": 3,
       "name": "TCL_03",
-      "Ra": 1.0604085105929846,
-      "Ca": 4.006645910816611,
-      "Rm": 0.8483268084743877,
-      "Cm": 20.0,
-      "yita": 1.6531480398645495,
-      "pUpBound": 1.6,
+      "Ra": 2.2,
+      "Ca": 3.4,
+      "Rm": 1.8,
+      "Cm": 13.6,
+      "yita": 2.9181262934279038,
+      "pUpBound": 2.4,
       "xUp": 28.0,
       "xDown": 24.0,
-      "Ta0": 24.77164957757527,
-      "Tm0": 24.77164957757527,
+      "Ta0": 24.782869173163895,
+      "Tm0": 24.782869173163895,
       "model": {
-        "a": 0.8752073402218633,
-        "b": 0.11768357055938013,
-        "c": -0.2063007409017103,
-        "d": 0.009470028534579494
+        "type": "first_order_thermal_cop",
+        "equation": "T_next = T + deltaT / Ca * ((T_out - T) / Ra - yita * P)",
+        "sampleCount": 13
       }
     }
   ],
@@ -169,81 +166,344 @@
       "id": 1,
       "name": "PV_01",
       "pUp": [
-        3.6486823830269772,
-        3.6486823830269772,
-        3.6486823830269772
+        33.159820469427586,
+        33.159820469427586,
+        33.159820469427586
       ],
       "pDown": [
         0.0,
         0.0,
         0.0
       ],
-      "pMax": 4.86490984403597,
-      "rampUp": 0.6843293129339609,
-      "rampDown": 0.7650593236092167
+      "pMax": 44.21309395923678,
+      "rampUp": 5.87367864990232,
+      "rampDown": 5.873678649902315
     },
     {
       "id": 2,
       "name": "PV_02",
       "pUp": [
-        3.5989268990215377,
-        3.5989268990215377,
-        3.5989268990215377
+        36.844244966030644,
+        36.844244966030644,
+        36.844244966030644
       ],
       "pDown": [
         0.0,
         0.0,
         0.0
       ],
-      "pMax": 4.798569198695383,
-      "rampUp": 0.8692062456347394,
-      "rampDown": 0.8971027806223817
+      "pMax": 49.12565995470753,
+      "rampUp": 6.526309611002579,
+      "rampDown": 6.5263096110025725
     },
     {
       "id": 3,
       "name": "PV_03",
       "pUp": [
-        4.015048515117437,
-        4.015048515117437,
-        4.015048515117437
+        40.52866946263371,
+        40.52866946263371,
+        40.52866946263371
       ],
       "pDown": [
         0.0,
         0.0,
         0.0
       ],
-      "pMax": 5.3533980201565825,
-      "rampUp": 0.7931365161402772,
-      "rampDown": 0.9667480597564948
+      "pMax": 54.03822595017828,
+      "rampUp": 7.178940572102837,
+      "rampDown": 7.17894057210283
     }
   ],
   "RL": [
     {
       "id": 1,
       "name": "RL_01",
-      "pUp": 9.648880789626086,
-      "pDown": 6.027095499980438,
-      "rampUp": 4.4750635234780685,
-      "rampDown": 5.40218862695154,
-      "interruptibleCapacity": 3.621785289645648
+      "pUp": 60.0,
+      "pDown": 20.0,
+      "rampUp": 40.0,
+      "rampDown": 40.0,
+      "interruptibleCapacity": 40.0
     },
     {
       "id": 2,
       "name": "RL_02",
-      "pUp": 11.158242579428649,
-      "pDown": 7.163904319346633,
-      "rampUp": 3.9921115499789845,
-      "rampDown": 4.269328258151598,
-      "interruptibleCapacity": 3.9943382600820154
+      "pUp": 58.0,
+      "pDown": 22.0,
+      "rampUp": 36.0,
+      "rampDown": 36.0,
+      "interruptibleCapacity": 36.0
     },
     {
       "id": 3,
       "name": "RL_03",
-      "pUp": 12.004724218052115,
-      "pDown": 9.268720889318029,
-      "rampUp": 3.5133986426794213,
-      "rampDown": 3.2307245838408623,
-      "interruptibleCapacity": 2.7360033287340855
+      "pUp": 62.0,
+      "pDown": 18.0,
+      "rampUp": 44.0,
+      "rampDown": 44.0,
+      "interruptibleCapacity": 44.0
     }
-  ]
+  ],
+  "identifiedCoreParams": {
+    "meta": {
+      "description": "BM4-1前端可视化核心辨识参数",
+      "displayLevel": "device",
+      "note": "仅展示每类资源的核心辨识参数；完整算法运行参数仍保留在同级 ES/EV/TCL/PV/RL 字段中。"
+    },
+    "ES": [
+      {
+        "resourceType": "ES",
+        "resourceTypeName": "储能",
+        "id": 1,
+        "name": "ES_01",
+        "parameters": [
+          {
+            "key": "capacity",
+            "label": "电池容量",
+            "value": 160.0,
+            "unit": "kWh",
+            "displayValue": "160.00 kWh"
+          }
+        ]
+      },
+      {
+        "resourceType": "ES",
+        "resourceTypeName": "储能",
+        "id": 2,
+        "name": "ES_02",
+        "parameters": [
+          {
+            "key": "capacity",
+            "label": "电池容量",
+            "value": 180.0,
+            "unit": "kWh",
+            "displayValue": "180.00 kWh"
+          }
+        ]
+      },
+      {
+        "resourceType": "ES",
+        "resourceTypeName": "储能",
+        "id": 3,
+        "name": "ES_03",
+        "parameters": [
+          {
+            "key": "capacity",
+            "label": "电池容量",
+            "value": 200.00000000000006,
+            "unit": "kWh",
+            "displayValue": "200.00 kWh"
+          }
+        ]
+      }
+    ],
+    "EV": [
+      {
+        "resourceType": "EV",
+        "resourceTypeName": "电动汽车",
+        "id": 1,
+        "name": "EV_01",
+        "parameters": [
+          {
+            "key": "capacity",
+            "label": "电池容量",
+            "value": 50.0,
+            "unit": "kWh",
+            "displayValue": "50.00 kWh"
+          }
+        ]
+      },
+      {
+        "resourceType": "EV",
+        "resourceTypeName": "电动汽车",
+        "id": 2,
+        "name": "EV_02",
+        "parameters": [
+          {
+            "key": "capacity",
+            "label": "电池容量",
+            "value": 70.0,
+            "unit": "kWh",
+            "displayValue": "70.00 kWh"
+          }
+        ]
+      },
+      {
+        "resourceType": "EV",
+        "resourceTypeName": "电动汽车",
+        "id": 3,
+        "name": "EV_03",
+        "parameters": [
+          {
+            "key": "capacity",
+            "label": "电池容量",
+            "value": 90.00000000000003,
+            "unit": "kWh",
+            "displayValue": "90.00 kWh"
+          }
+        ]
+      }
+    ],
+    "TCL": [
+      {
+        "resourceType": "TCL",
+        "resourceTypeName": "温控负荷",
+        "id": 1,
+        "name": "TCL_01",
+        "parameters": [
+          {
+            "key": "yita",
+            "label": "制冷性能系数",
+            "value": 2.3055458709063545,
+            "unit": "",
+            "displayValue": "2.31"
+          }
+        ]
+      },
+      {
+        "resourceType": "TCL",
+        "resourceTypeName": "温控负荷",
+        "id": 2,
+        "name": "TCL_02",
+        "parameters": [
+          {
+            "key": "yita",
+            "label": "制冷性能系数",
+            "value": 2.6101447293745004,
+            "unit": "",
+            "displayValue": "2.61"
+          }
+        ]
+      },
+      {
+        "resourceType": "TCL",
+        "resourceTypeName": "温控负荷",
+        "id": 3,
+        "name": "TCL_03",
+        "parameters": [
+          {
+            "key": "yita",
+            "label": "制冷性能系数",
+            "value": 2.9181262934279038,
+            "unit": "",
+            "displayValue": "2.92"
+          }
+        ]
+      }
+    ],
+    "PV": [
+      {
+        "resourceType": "PV",
+        "resourceTypeName": "分布式光伏",
+        "id": 1,
+        "name": "PV_01",
+        "parameters": [
+          {
+            "key": "pMax",
+            "label": "最大出力",
+            "value": 44.21309395923678,
+            "unit": "kW",
+            "displayValue": "44.21 kW"
+          }
+        ]
+      },
+      {
+        "resourceType": "PV",
+        "resourceTypeName": "分布式光伏",
+        "id": 2,
+        "name": "PV_02",
+        "parameters": [
+          {
+            "key": "pMax",
+            "label": "最大出力",
+            "value": 49.12565995470753,
+            "unit": "kW",
+            "displayValue": "49.13 kW"
+          }
+        ]
+      },
+      {
+        "resourceType": "PV",
+        "resourceTypeName": "分布式光伏",
+        "id": 3,
+        "name": "PV_03",
+        "parameters": [
+          {
+            "key": "pMax",
+            "label": "最大出力",
+            "value": 54.03822595017828,
+            "unit": "kW",
+            "displayValue": "54.04 kW"
+          }
+        ]
+      }
+    ],
+    "RL": [
+      {
+        "resourceType": "RL",
+        "resourceTypeName": "可调负荷",
+        "id": 1,
+        "name": "RL_01",
+        "parameters": [
+          {
+            "key": "pDown",
+            "label": "功率下限",
+            "value": 20.0,
+            "unit": "kW",
+            "displayValue": "20.00 kW"
+          },
+          {
+            "key": "pUp",
+            "label": "功率上限",
+            "value": 60.0,
+            "unit": "kW",
+            "displayValue": "60.00 kW"
+          }
+        ]
+      },
+      {
+        "resourceType": "RL",
+        "resourceTypeName": "可调负荷",
+        "id": 2,
+        "name": "RL_02",
+        "parameters": [
+          {
+            "key": "pDown",
+            "label": "功率下限",
+            "value": 22.0,
+            "unit": "kW",
+            "displayValue": "22.00 kW"
+          },
+          {
+            "key": "pUp",
+            "label": "功率上限",
+            "value": 58.0,
+            "unit": "kW",
+            "displayValue": "58.00 kW"
+          }
+        ]
+      },
+      {
+        "resourceType": "RL",
+        "resourceTypeName": "可调负荷",
+        "id": 3,
+        "name": "RL_03",
+        "parameters": [
+          {
+            "key": "pDown",
+            "label": "功率下限",
+            "value": 18.0,
+            "unit": "kW",
+            "displayValue": "18.00 kW"
+          },
+          {
+            "key": "pUp",
+            "label": "功率上限",
+            "value": 62.0,
+            "unit": "kW",
+            "displayValue": "62.00 kW"
+          }
+        ]
+      }
+    ]
+  }
 }

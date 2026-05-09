@@ -1,0 +1,263 @@
+{
+  "meta": {
+    "description": "BM4-1前端可视化核心辨识参数",
+    "displayLevel": "device",
+    "note": "仅展示每类资源的核心辨识参数；完整算法运行参数仍保留在同级 ES/EV/TCL/PV/RL 字段中。"
+  },
+  "ES": [
+    {
+      "resourceType": "ES",
+      "resourceTypeName": "储能",
+      "id": 1,
+      "name": "ES_01",
+      "parameters": [
+        {
+          "key": "capacity",
+          "label": "电池容量",
+          "value": 160.0,
+          "unit": "kWh",
+          "displayValue": "160.00 kWh"
+        }
+      ]
+    },
+    {
+      "resourceType": "ES",
+      "resourceTypeName": "储能",
+      "id": 2,
+      "name": "ES_02",
+      "parameters": [
+        {
+          "key": "capacity",
+          "label": "电池容量",
+          "value": 180.0,
+          "unit": "kWh",
+          "displayValue": "180.00 kWh"
+        }
+      ]
+    },
+    {
+      "resourceType": "ES",
+      "resourceTypeName": "储能",
+      "id": 3,
+      "name": "ES_03",
+      "parameters": [
+        {
+          "key": "capacity",
+          "label": "电池容量",
+          "value": 200.00000000000006,
+          "unit": "kWh",
+          "displayValue": "200.00 kWh"
+        }
+      ]
+    }
+  ],
+  "EV": [
+    {
+      "resourceType": "EV",
+      "resourceTypeName": "电动汽车",
+      "id": 1,
+      "name": "EV_01",
+      "parameters": [
+        {
+          "key": "capacity",
+          "label": "电池容量",
+          "value": 50.0,
+          "unit": "kWh",
+          "displayValue": "50.00 kWh"
+        }
+      ]
+    },
+    {
+      "resourceType": "EV",
+      "resourceTypeName": "电动汽车",
+      "id": 2,
+      "name": "EV_02",
+      "parameters": [
+        {
+          "key": "capacity",
+          "label": "电池容量",
+          "value": 70.0,
+          "unit": "kWh",
+          "displayValue": "70.00 kWh"
+        }
+      ]
+    },
+    {
+      "resourceType": "EV",
+      "resourceTypeName": "电动汽车",
+      "id": 3,
+      "name": "EV_03",
+      "parameters": [
+        {
+          "key": "capacity",
+          "label": "电池容量",
+          "value": 90.00000000000003,
+          "unit": "kWh",
+          "displayValue": "90.00 kWh"
+        }
+      ]
+    }
+  ],
+  "TCL": [
+    {
+      "resourceType": "TCL",
+      "resourceTypeName": "温控负荷",
+      "id": 1,
+      "name": "TCL_01",
+      "parameters": [
+        {
+          "key": "yita",
+          "label": "制冷性能系数",
+          "value": 2.3055458709063545,
+          "unit": "",
+          "displayValue": "2.31"
+        }
+      ]
+    },
+    {
+      "resourceType": "TCL",
+      "resourceTypeName": "温控负荷",
+      "id": 2,
+      "name": "TCL_02",
+      "parameters": [
+        {
+          "key": "yita",
+          "label": "制冷性能系数",
+          "value": 2.6101447293745004,
+          "unit": "",
+          "displayValue": "2.61"
+        }
+      ]
+    },
+    {
+      "resourceType": "TCL",
+      "resourceTypeName": "温控负荷",
+      "id": 3,
+      "name": "TCL_03",
+      "parameters": [
+        {
+          "key": "yita",
+          "label": "制冷性能系数",
+          "value": 2.9181262934279038,
+          "unit": "",
+          "displayValue": "2.92"
+        }
+      ]
+    }
+  ],
+  "PV": [
+    {
+      "resourceType": "PV",
+      "resourceTypeName": "分布式光伏",
+      "id": 1,
+      "name": "PV_01",
+      "parameters": [
+        {
+          "key": "pMax",
+          "label": "最大出力",
+          "value": 44.21309395923678,
+          "unit": "kW",
+          "displayValue": "44.21 kW"
+        }
+      ]
+    },
+    {
+      "resourceType": "PV",
+      "resourceTypeName": "分布式光伏",
+      "id": 2,
+      "name": "PV_02",
+      "parameters": [
+        {
+          "key": "pMax",
+          "label": "最大出力",
+          "value": 49.12565995470753,
+          "unit": "kW",
+          "displayValue": "49.13 kW"
+        }
+      ]
+    },
+    {
+      "resourceType": "PV",
+      "resourceTypeName": "分布式光伏",
+      "id": 3,
+      "name": "PV_03",
+      "parameters": [
+        {
+          "key": "pMax",
+          "label": "最大出力",
+          "value": 54.03822595017828,
+          "unit": "kW",
+          "displayValue": "54.04 kW"
+        }
+      ]
+    }
+  ],
+  "RL": [
+    {
+      "resourceType": "RL",
+      "resourceTypeName": "可调负荷",
+      "id": 1,
+      "name": "RL_01",
+      "parameters": [
+        {
+          "key": "pDown",
+          "label": "功率下限",
+          "value": 20.0,
+          "unit": "kW",
+          "displayValue": "20.00 kW"
+        },
+        {
+          "key": "pUp",
+          "label": "功率上限",
+          "value": 60.0,
+          "unit": "kW",
+          "displayValue": "60.00 kW"
+        }
+      ]
+    },
+    {
+      "resourceType": "RL",
+      "resourceTypeName": "可调负荷",
+      "id": 2,
+      "name": "RL_02",
+      "parameters": [
+        {
+          "key": "pDown",
+          "label": "功率下限",
+          "value": 22.0,
+          "unit": "kW",
+          "displayValue": "22.00 kW"
+        },
+        {
+          "key": "pUp",
+          "label": "功率上限",
+          "value": 58.0,
+          "unit": "kW",
+          "displayValue": "58.00 kW"
+        }
+      ]
+    },
+    {
+      "resourceType": "RL",
+      "resourceTypeName": "可调负荷",
+      "id": 3,
+      "name": "RL_03",
+      "parameters": [
+        {
+          "key": "pDown",
+          "label": "功率下限",
+          "value": 18.0,
+          "unit": "kW",
+          "displayValue": "18.00 kW"
+        },
+        {
+          "key": "pUp",
+          "label": "功率上限",
+          "value": 62.0,
+          "unit": "kW",
+          "displayValue": "62.00 kW"
+        }
+      ]
+    }
+  ]
+}

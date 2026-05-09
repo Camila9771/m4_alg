@@ -473,7 +473,7 @@ class PowerFlowAggregationOptimizer:
         """
         添加SOC形状约束（功率曲线形状约束）
 
-        约束形式: ||A @ Pout|| <= epsilon * e
+        约束形式: ||A @ Pout|| <= epsilon * |e|
         其中 A = I - ones * LCDL.T * deltaT
         这确保功率曲线 Pout 接近 e * LCDL 的形状
 
@@ -489,6 +489,12 @@ class PowerFlowAggregationOptimizer:
         # 生成或使用提供的LCDL
         if LCDL is None:
             LCDL = generate_default_lcdl(dim, self.tNow, deltaT)
+        else:
+            LCDL = np.array(LCDL, dtype=float).reshape(-1, 1)
+            total = float(np.sum(LCDL) * deltaT)
+            if abs(total) < 1e-9:
+                raise ValueError("LCDL sum must not be zero")
+            LCDL = LCDL / total
 
         self.LCDL = LCDL.flatten()
 
@@ -501,6 +507,12 @@ class PowerFlowAggregationOptimizer:
         self.epsilon = epsilon
         self.A_soc = A
         self.soc_constraint_enabled = True
+        self.soc_constraint_info = {
+            "enabled": True,
+            "epsilon": epsilon,
+            "rhs": "epsilon * abs(e)",
+            "lcdl": self.LCDL.tolist(),
+        }
 
         print(f"已添加SOC形状约束: epsilon = {epsilon:.6f}")
         print(f"LCDL形状: min={np.min(self.LCDL):.4f}, max={np.max(self.LCDL):.4f}")
@@ -729,8 +741,9 @@ class PowerFlowAggregationOptimizer:
 
         # 2. 创建输出功率变量
         Pout = cp.Variable(dim)
+        P_adjust_expr = Pout - cp.Constant(self.p_baseline)
         e = cp.Variable(1)
-        constraints.append(e == cp.sum(Pout) * self.deltaT)
+        constraints.append(e == cp.sum(P_adjust_expr) * self.deltaT)
 
         # 3. 构建潮流约束
         pf_constraints = self._build_power_flow_constraints(Pout)
@@ -738,14 +751,17 @@ class PowerFlowAggregationOptimizer:
 
         # 4. 添加SOC形状约束（如果启用）
         if self.soc_constraint_enabled:
-            # ||A @ Pout|| <= epsilon * e
+            # ||A @ Pout|| <= epsilon * |e|，支持PV等负功率场景
             # 这确保功率曲线接近 e * LCDL 的形状
-            constraints.append(cp.SOC(self.epsilon * e, self.A_soc @ Pout))
+            e_abs = cp.Variable(1, nonneg=True)
+            constraints.append(e_abs >= e)
+            constraints.append(e_abs >= -e)
+            constraints.append(cp.SOC(self.epsilon * e_abs, self.A_soc @ P_adjust_expr))
             print(f"应用SOC形状约束")
 
         # 5. 定义目标函数
         if direction == 'max':
-            obj = cp.Maximize(e - 0.01 * cp.sum(self.lij))
+            obj = cp.Maximize(e)
         else:
             obj = cp.Minimize(e)
 
@@ -891,16 +907,20 @@ def build_powerflow_aggregation_result(
             "eUp": float(eUp),
             "eDown": float(eDown)
         },
+        "targetNode": 1,
+        "meaning": "节点1（根节点/变电站侧）可观测调节能力",
+        "businessCaliber": {
+            "pUp": "功率上限，单位 kW",
+            "pDown": "功率下限，单位 kW",
+            "eUp": "能量上限，单位 kWh",
+            "eDown": "能量下限，单位 kWh",
+            "powerSignConvention": "正值表示资源从电网吸收有功功率；负值表示资源向电网注入有功功率"
+        },
         "nodeResources": {
             str(k): {"type": v["type"], "is_generator": v["is_generator"]}
             for k, v in node_resources.items()
         }
     }
-
-    if p_baseline is not None:
-        result["baseline"] = {
-            "p_load": p_baseline.flatten().tolist()
-        }
 
     if LCDL is not None:
         result["LCDL"] = LCDL.flatten().tolist()

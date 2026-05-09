@@ -14,7 +14,7 @@
     "tNow": null
   },
   "soc_constraint": {
-    "flag": false,
+    "flag": true,
     "epsilon": 0.0065,
     "lcdl_file": null
   },

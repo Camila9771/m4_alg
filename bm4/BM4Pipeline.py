@@ -1,5 +1,7 @@
 import argparse
 from copy import deepcopy
+from datetime import datetime, timedelta
+import math
 from pathlib import Path
 import shutil
 
@@ -13,6 +15,14 @@ from ParamIdentification.mock_data import build_mock_histories
 
 
 ROOT = Path(__file__).resolve().parent
+
+NODE_RESOURCE_TYPES = {
+    7: ["TCL"],
+    8: ["EV"],
+    9: ["ES", "PV", "RL"],
+}
+
+SOC_EPSILON = 0.0065
 
 TIME_SCALES = {
     "realtime": {
@@ -121,6 +131,64 @@ def _copy_selected_configs_to_legacy_input(configs):
         write_json(ROOT / "input" / filename, data)
 
 
+def _horizontal_lcdl(dim):
+    return [1.0 / dim] * dim
+
+
+def _pv_lcdl(time_context):
+    dim = int(time_context["dim"])
+    delta_t = float(time_context["deltaT"])
+    t_now_hour = float(time_context.get("tNowHour", time_context["tNow"]))
+    profile = []
+    for i in range(dim):
+        hour = (t_now_hour + i * delta_t) % 24.0
+        profile.append(max(0.0, math.sin((hour - 6.0) / 12.0 * math.pi)))
+    if sum(profile) <= 1e-9:
+        return _horizontal_lcdl(dim)
+    total = sum(profile)
+    return [float(value / total) for value in profile]
+
+
+def _ev_lcdl(time_context, items):
+    dim = int(time_context["dim"])
+    delta_t = float(time_context["deltaT"])
+    t_now = datetime.fromisoformat(time_context["evTNow"])
+    profile = [0.0] * dim
+    for item in items or []:
+        arrive = datetime.fromisoformat(item["tArrive"])
+        leave = datetime.fromisoformat(item["tLeave"])
+        for i in range(dim):
+            moment = t_now + timedelta(hours=i * delta_t)
+            if arrive <= moment < leave:
+                profile[i] += 1.0
+    if sum(profile) <= 1e-9:
+        return _horizontal_lcdl(dim)
+    total = sum(profile)
+    return [float(value / total) for value in profile]
+
+
+def _lcdl_for_resource(time_scale_key, time_context, resource_type=None, items=None):
+    dim = int(time_context["dim"])
+    if time_scale_key != "dayahead":
+        return _horizontal_lcdl(dim), "horizontal"
+    if resource_type == "PV":
+        return _pv_lcdl(time_context), "pv_dayahead"
+    if resource_type == "EV":
+        return _ev_lcdl(time_context, items), "ev_dayahead"
+    return _horizontal_lcdl(dim), "horizontal"
+
+
+def _soc_constraint(time_scale_key, time_context, resource_type=None, items=None):
+    lcdl, lcdl_type = _lcdl_for_resource(time_scale_key, time_context, resource_type, items)
+    return {
+        "flag": True,
+        "epsilon": SOC_EPSILON,
+        "lcdl": lcdl,
+        "lcdl_type": lcdl_type,
+        "rhs": "epsilon * abs(e)",
+    }
+
+
 def _fit_node_data_to_time_scale(base_network, time_context):
     network = deepcopy(base_network)
     dim = int(time_context["dim"])
@@ -149,7 +217,15 @@ def _write_time_scale_powerflow_input(time_scale_key, time_context):
     return network_file
 
 
-def _summary_for_scale(time_scale_key, time_context, configs, single_resource_bounds, transformer_bounds, paths):
+def _summary_for_scale(
+    time_scale_key,
+    time_context,
+    configs,
+    single_resource_bounds,
+    transformer_bounds,
+    node_heterogeneous_results,
+    paths,
+):
     return {
         "timeScale": {
             "key": time_scale_key,
@@ -166,6 +242,7 @@ def _summary_for_scale(time_scale_key, time_context, configs, single_resource_bo
             "role": "参数在线辨识：基于历史运行数据识别资源模型参数，不随 BM4-2/BM4-3 时间尺度重复辨识",
             "mockHistories": "ParamIdentificationOutput/mock_histories.json",
             "identifiedParams": "ParamIdentificationOutput/identified_params.json",
+            "identifiedCoreParams": "ParamIdentificationOutput/identified_core_params.json",
             "generatedConfigs": [_rel(paths["input_dir"] / name) for name in configs],
         },
         "BM4-2": {
@@ -181,6 +258,7 @@ def _summary_for_scale(time_scale_key, time_context, configs, single_resource_bo
             "powerBoundary": "任一时段满足 pDown[t] <= p[t] <= pUp[t]",
             "eUp": "给定时段内最大有功能量，单位通常为 kWh",
             "eDown": "给定时段内最小有功能量，单位通常为 kWh",
+            "socConstraint": "LCDL/SOC 形状约束使用 ||A @ P|| <= epsilon * abs(e)，避免PV等负功率资源因右端为负而无解",
             "document": "BM4业务口径说明.md",
         },
         "BM4-3": {
@@ -192,15 +270,17 @@ def _summary_for_scale(time_scale_key, time_context, configs, single_resource_bo
                 "meaning": "同一台区内同类型资源在所选时间尺度下的聚合可调节可行域；功率上下界结果由对应 F/H 结果转换得到，便于后续直接调用",
                 "powerBoundsOutputs": transformer_bounds,
             },
-            "馈线级异类聚合": {
-                "output": _rel(paths["feeder_result"]),
+            "台区级异类聚合": {
+                "outputDirectory": _rel(paths["node_heter_dir"]),
                 "representation": "mixResults.pUp / mixResults.pDown / eUp / eDown",
-                "meaning": "仅做异类资源聚合，不考虑配网拓扑、电压、线路潮流等网络约束",
+                "meaning": "按节点/台区归属做异类资源聚合，不跨节点合并；不考虑配网拓扑、电压、线路潮流等网络约束",
+                "nodeResourceMapping": {f"node_{bus}": types for bus, types in NODE_RESOURCE_TYPES.items()},
+                "outputs": node_heterogeneous_results,
             },
             "变电站级拓扑潮流聚合": {
                 "output": _rel(paths["substation_result"]),
-                "representation": "aggregationResults.pUp / pDown / eUp / eDown，并保留 baseline.p_load",
-                "meaning": "在配电网拓扑、电压和线路潮流约束下，对馈线级异类聚合能力进行安全校核与边界裁剪",
+                "representation": "aggregationResults.pUp / pDown / eUp / eDown",
+                "meaning": "在配电网拓扑、电压和线路潮流约束下，对各节点/台区异类聚合能力进行安全校核与边界裁剪，结果表示节点1（根节点/变电站侧）可观测调节能力",
             },
         },
         "resourceMapping": {
@@ -221,6 +301,7 @@ def run_bm4_for_time_scale(time_scale_key, identified):
     output_root.mkdir(parents=True)
 
     configs = build_existing_algorithm_configs(identified, time_context=time_context)
+    configs_by_resource_type = {data["resource_type"]: data for data in configs.values()}
     input_dir = output_root / "input"
     for filename, data in configs.items():
         write_json(input_dir / filename, data)
@@ -252,7 +333,12 @@ def run_bm4_for_time_scale(time_scale_key, identified):
                 "description": f"BM4-3 台区级同类资源功率上下界（{time_context['name']}尺度）: {resource_type}",
             },
             "global": {"dim": None, "deltaT": None, "tNow": None},
-            "soc_constraint": {"flag": False, "epsilon": 0.0065, "lcdl_file": None},
+            "soc_constraint": _soc_constraint(
+                time_scale_key,
+                time_context,
+                resource_type,
+                _resource_items(configs_by_resource_type[resource_type]),
+            ),
             "solver": {"name": "ECOS_BB", "verbose": False},
         }
         cfg_path = output_root / "HeterAggInput" / "transformer_bounds" / f"{resource_type.lower()}_bounds_config.json"
@@ -289,7 +375,7 @@ def run_bm4_for_time_scale(time_scale_key, identified):
                     "description": f"BM4-2 单体资源调节能力计算（{time_context['name']}尺度）: {device_name}",
                 },
                 "global": {"dim": None, "deltaT": None, "tNow": None},
-                "soc_constraint": {"flag": False, "epsilon": 0.0065, "lcdl_file": None},
+                "soc_constraint": _soc_constraint(time_scale_key, time_context, resource_type, [item]),
                 "solver": {"name": "ECOS_BB", "verbose": False},
             }
             cfg_path = output_root / "_bm42_single_heter_configs" / f"{safe_device_name}.json"
@@ -297,23 +383,47 @@ def run_bm4_for_time_scale(time_scale_key, identified):
             run_heterogeneous_aggregation(_rel(cfg_path))
             single_resource_bounds.append(_rel(bound_output))
 
-    feeder_dir = output_root / "BM4-3-feeder_heterogeneous"
-    feeder_dir.mkdir(parents=True)
-    feeder_result = feeder_dir / "feeder_aggregation_result.json"
-    heter_cfg = {
-        "input": {"directory": _rel(transformer_dir), "pattern": "homogeneous_aggregation_result_*.json"},
-        "output": {
-            "filepath": _rel(feeder_result),
-            "location": "feeder_1",
-            "description": f"BM4-3 馈线级异类资源聚合能力评估（{time_context['name']}尺度，不考虑拓扑约束）",
-        },
-        "global": {"dim": None, "deltaT": None, "tNow": None},
-        "soc_constraint": {"flag": False, "epsilon": 0.0065, "lcdl_file": None},
-        "solver": {"name": "ECOS_BB", "verbose": False},
-    }
-    heter_cfg_path = output_root / "HeterAggInput" / "heter_agg_config.json"
-    write_json(heter_cfg_path, heter_cfg)
-    run_heterogeneous_aggregation(_rel(heter_cfg_path))
+    node_heter_dir = output_root / "BM4-3-node_heterogeneous"
+    node_heter_dir.mkdir(parents=True)
+    node_heterogeneous_results = []
+    node_result_paths = {}
+    for bus, resource_types in NODE_RESOURCE_TYPES.items():
+        available_types = [resource_type for resource_type in resource_types if resource_type in resource_outputs]
+        if not available_types:
+            continue
+
+        node_input_dir = output_root / "_node_heterogeneous_inputs" / f"node_{bus}"
+        node_input_dir.mkdir(parents=True)
+        for resource_type in available_types:
+            source = resource_outputs[resource_type]
+            shutil.copy2(source, node_input_dir / source.name)
+
+        node_result = node_heter_dir / f"node_{bus}_aggregation_result.json"
+        resource_type_for_lcdl = available_types[0] if len(available_types) == 1 else None
+        items_for_lcdl = (
+            _resource_items(configs_by_resource_type[resource_type_for_lcdl])
+            if resource_type_for_lcdl else None
+        )
+        node_heter_cfg = {
+            "input": {"directory": _rel(node_input_dir), "pattern": "*.json"},
+            "output": {
+                "filepath": _rel(node_result),
+                "location": f"node_{bus}",
+                "description": f"BM4-3 台区级异类资源聚合能力评估（{time_context['name']}尺度，node_{bus}）",
+            },
+            "global": {"dim": None, "deltaT": None, "tNow": None},
+            "soc_constraint": _soc_constraint(time_scale_key, time_context, resource_type_for_lcdl, items_for_lcdl),
+            "solver": {"name": "ECOS_BB", "verbose": False},
+        }
+        node_cfg_path = output_root / "HeterAggInput" / "node_heterogeneous" / f"node_{bus}_heter_config.json"
+        write_json(node_cfg_path, node_heter_cfg)
+        run_heterogeneous_aggregation(_rel(node_cfg_path))
+        node_result_paths[bus] = node_result
+        node_heterogeneous_results.append({
+            "node": f"node_{bus}",
+            "resourceTypes": available_types,
+            "output": _rel(node_result),
+        })
 
     network_file = _write_time_scale_powerflow_input(time_scale_key, time_context)
     pf_output = output_root / "PFoutput" / "PowerFlowAggResult.json"
@@ -322,9 +432,15 @@ def run_bm4_for_time_scale(time_scale_key, identified):
         "network_file": _rel(network_file),
         "output_file": _rel(pf_output),
         "q_ratio": 0.1,
-        "soc_constraint": {"flag": False, "epsilon": 0.0065, "lcdl_file": None},
+        "soc_constraint": _soc_constraint(time_scale_key, time_context),
         "node_resources": [
-            {"bus": 9, "resource_file": _rel(feeder_result), "description": "馈线级异类聚合结果", "is_generator": False},
+            {
+                "bus": bus,
+                "resource_file": _rel(result_path),
+                "description": f"node_{bus} 台区级异类聚合结果",
+                "is_generator": False,
+            }
+            for bus, result_path in sorted(node_result_paths.items())
         ],
     }
     pf_cfg_path = output_root / "PFinput" / "node_resource_config.json"
@@ -341,10 +457,18 @@ def run_bm4_for_time_scale(time_scale_key, identified):
         "bm42_dir": bm42_dir,
         "transformer_dir": transformer_dir,
         "transformer_bounds_dir": transformer_bounds_dir,
-        "feeder_result": feeder_result,
+        "node_heter_dir": node_heter_dir,
         "substation_result": substation_result,
     }
-    summary = _summary_for_scale(time_scale_key, time_context, configs, single_resource_bounds, transformer_bounds, paths)
+    summary = _summary_for_scale(
+        time_scale_key,
+        time_context,
+        configs,
+        single_resource_bounds,
+        transformer_bounds,
+        node_heterogeneous_results,
+        paths,
+    )
     write_json(output_root / "module4_summary.json", summary)
     write_json(ROOT / "BM4Output" / "module4_summary.json", summary)
     return summary
@@ -356,6 +480,7 @@ def run_bm4_minimal_loop(time_scale="fast"):
 
     write_json(ROOT / "ParamIdentificationOutput/mock_histories.json", histories)
     write_json(ROOT / "ParamIdentificationOutput/identified_params.json", identified)
+    write_json(ROOT / "ParamIdentificationOutput/identified_core_params.json", identified["identifiedCoreParams"])
 
     if time_scale == "all":
         summaries = {}

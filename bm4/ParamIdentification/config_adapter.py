@@ -26,7 +26,7 @@ def _pv_forecast_profile(item, dim, delta_t, t_now_hour):
     for i in range(dim):
         hour = (t_now_hour + i * delta_t) % 24.0
         shape = max(0.0, math.sin((hour - 6.0) / 12.0 * math.pi))
-        profile.append(p_max * max(shape, 0.05 if p_max > 0 else 0.0))
+        profile.append(p_max * shape)
     return profile
 
 
@@ -61,7 +61,7 @@ def build_existing_algorithm_configs(params, time_context=None):
         "es_config.json": {
             "description": "HomogeneousAggregation from BM4-1 identification",
             "resource_type": "ES",
-            "location": "node_7",
+            "location": "node_9",
             "global": {"dim": dim, "deltaT": delta_t, "tNow": t_now, "ESNum": len(params["ES"]), "p0": 0, "xDownTFlag": False},
             "es_list": [_storage_item_for_config(item) for item in params["ES"]],
         },

@@ -39,10 +39,35 @@ def load_lcdl_from_file(filepath: str) -> np.ndarray:
 
 	if 'LCDL_48' in data:
 		return np.array(data['LCDL_48'])
+	elif 'LCDL' in data:
+		return np.array(data['LCDL'])
 	elif 'lcdl' in data:
 		return np.array(data['lcdl'])
 	else:
-		raise ValueError(f"LCDL file {filepath} does not contain 'LCDL_48' or 'lcdl' key")
+		raise ValueError(f"LCDL file {filepath} does not contain 'LCDL_48', 'LCDL', or 'lcdl' key")
+
+
+def resolve_lcdl_from_config(soc_cfg: Dict[str, Any], dim: int) -> tuple[np.ndarray, str]:
+	"""从SOC配置解析准线；支持内联lcdl和文件两种方式。"""
+	lcdl_data = soc_cfg.get('lcdl')
+	if lcdl_data is None:
+		lcdl_data = soc_cfg.get('LCDL')
+	if lcdl_data is not None:
+		lcdl = np.asarray(lcdl_data, dtype=float).reshape(-1)
+		source = soc_cfg.get('lcdl_type', 'inline')
+	elif soc_cfg.get('lcdl_file'):
+		lcdl = load_lcdl_from_file(soc_cfg['lcdl_file']).reshape(-1)
+		source = 'file'
+	else:
+		lcdl = generate_default_lcdl(dim)
+		source = 'horizontal'
+
+	if lcdl.size != dim:
+		raise ValueError(f"LCDL length {lcdl.size} does not match dim={dim}")
+	total = float(np.sum(lcdl))
+	if abs(total) < 1e-9:
+		raise ValueError("LCDL sum must not be zero")
+	return lcdl / total, source
 
 
 def build_soc_matrix(dim: int, deltaT: float, lcdl: np.ndarray) -> np.ndarray:
@@ -207,6 +232,7 @@ class AggregatedOptimization:
 		self.variables = {}
 		self.binary_variables = {}
 		self.constraints = []
+		self.soc_info = {"enabled": False}
 
 		# 优先从配置文件获取全局参数，否则从资源中获取
 		global_cfg = self.config.get('global', {})
@@ -312,24 +338,29 @@ class AggregatedOptimization:
 			return
 
 		epsilon = soc_cfg.get('epsilon', 0.0065)
-		lcdl_file = soc_cfg.get('lcdl_file')
 
-		# 加载或生成LCDL
-		if lcdl_file is None:
-			print(f"Using default LCDL (horizontal line)")
-			lcdl = generate_default_lcdl(self.dim)
-		else:
-			print(f"Loading LCDL from {lcdl_file}")
-			lcdl = load_lcdl_from_file(lcdl_file)
+		lcdl, lcdl_type = resolve_lcdl_from_config(soc_cfg, self.dim)
+		print(f"Using LCDL: {lcdl_type}")
 
 		# 构建A矩阵并添加约束
 		A = build_soc_matrix(self.dim, self.deltaT, lcdl)
 		self.add_soc_constraint(epsilon, A)
+		self.soc_info = {
+			"enabled": True,
+			"epsilon": epsilon,
+			"lcdl_type": lcdl_type,
+			"lcdl": lcdl.tolist(),
+			"rhs": "epsilon * abs(e)",
+		}
 		print(f"SOC constraint enabled: epsilon={epsilon}")
 
 	def add_soc_constraint(self, epsilon: float, A: np.ndarray):
 		"""添加SOC约束"""
-		self.constraints.append(cp.SOC(epsilon * self.e, A @ self.P))
+		e_abs = cp.Variable(1, nonneg=True)
+		self.variables['soc_e_abs'] = e_abs
+		self.constraints.append(e_abs >= self.e)
+		self.constraints.append(e_abs >= -self.e)
+		self.constraints.append(cp.SOC(epsilon * e_abs, A @ self.P))
 		return self
 
 	def maximize_energy(self):
@@ -411,6 +442,13 @@ def build_mix_aggregation_result(
 			"eUp": float(np.sum(pUp) * deltaT),
 			"eDown": float(np.sum(pDown) * deltaT),
 			"containedResources": resource_types or []
+		},
+		"businessCaliber": {
+			"pUp": "功率上限，单位 kW",
+			"pDown": "功率下限，单位 kW",
+			"eUp": "能量上限，单位 kWh",
+			"eDown": "能量下限，单位 kWh",
+			"powerSignConvention": "正值表示资源从电网吸收有功功率；负值表示资源向电网注入有功功率"
 		}
 	}
 
@@ -481,12 +519,7 @@ def run_heterogeneous_aggregation_data(config, resource_results=None):
 
 	pUp = opt.P.value
 	pDown = opt2.P.value
-	soc_cfg = config.get('soc_constraint', {})
-	soc_info = {
-		'enabled': soc_cfg.get('flag', False),
-		'epsilon': soc_cfg.get('epsilon', 0.0065) if soc_cfg.get('flag', False) else None,
-		'lcdl_type': 'file' if soc_cfg.get('lcdl_file') else 'horizontal' if soc_cfg.get('flag', False) else None
-	}
+	soc_info = opt.soc_info
 
 	return build_mix_aggregation_result(
 		pUp=pUp,
@@ -571,12 +604,7 @@ def run_heterogeneous_aggregation(config_path='HeterAggInput/heter_agg_config.js
 	pDown = opt2.P.value
 
 	# 准备SOC约束信息
-	soc_cfg = config.get('soc_constraint', {})
-	soc_info = {
-		'enabled': soc_cfg.get('flag', False),
-		'epsilon': soc_cfg.get('epsilon', 0.0065) if soc_cfg.get('flag', False) else None,
-		'lcdl_type': 'file' if soc_cfg.get('lcdl_file') else 'horizontal' if soc_cfg.get('flag', False) else None
-	}
+	soc_info = opt.soc_info
 
 	# 保存结果
 	save_mix_aggregation_result(

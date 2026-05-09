@@ -5,6 +5,7 @@ import math
 from pathlib import Path
 import shutil
 
+from BlackBoxUserCapability import build_black_box_user_bounds
 from HomogeneousAgg import run_homogeneous_aggregation
 from HeterogeneousAgg import run_heterogeneous_aggregation
 from PFAgg import main_with_config
@@ -222,8 +223,10 @@ def _summary_for_scale(
     time_context,
     configs,
     single_resource_bounds,
+    black_box_user_bounds,
     transformer_bounds,
     node_heterogeneous_results,
+    supply_area_results,
     paths,
 ):
     return {
@@ -247,17 +250,20 @@ def _summary_for_scale(
         },
         "BM4-2": {
             "singleResourceBoundsDirectory": _rel(paths["bm42_dir"]),
+            "blackBoxUserBoundsDirectory": _rel(paths["black_box_user_dir"]),
             "representation": "每个单体设备各输出一份 mixResults.pUp / pDown / eUp / eDown",
             "meaning": "单体资源/单个设备在所选时间尺度下的有功功率上下界和给定时段内有功能量上下界",
             "outputs": single_resource_bounds,
+            "blackBoxUserOutputs": black_box_user_bounds,
+            "blackBoxUserMeaning": "黑箱用户仅基于电表历史功率曲线估计单体功率/总能量上下界，只供 BM4-2 前端展示；不纳入 BM4-1 参数辨识，也不参与 BM4-3 聚合",
         },
         "businessCaliber": {
             "powerSignConvention": "正值表示资源从电网消耗有功功率；负值表示资源向电网给出有功功率",
             "pUp": "逐时段有功功率上界，单位通常为 kW",
             "pDown": "逐时段有功功率下界，单位通常为 kW",
             "powerBoundary": "任一时段满足 pDown[t] <= p[t] <= pUp[t]",
-            "eUp": "给定时段内最大有功能量，单位通常为 kWh",
-            "eDown": "给定时段内最小有功能量，单位通常为 kWh",
+            "eUp": "总能量上限，单位通常为 kWh",
+            "eDown": "总能量下限，单位通常为 kWh",
             "socConstraint": "LCDL/SOC 形状约束使用 ||A @ P|| <= epsilon * abs(e)，避免PV等负功率资源因右端为负而无解",
             "document": "BM4业务口径说明.md",
         },
@@ -276,6 +282,13 @@ def _summary_for_scale(
                 "meaning": "按节点/台区归属做异类资源聚合，不跨节点合并；不考虑配网拓扑、电压、线路潮流等网络约束",
                 "nodeResourceMapping": {f"node_{bus}": types for bus, types in NODE_RESOURCE_TYPES.items()},
                 "outputs": node_heterogeneous_results,
+            },
+            "供电区级异类聚合": {
+                "outputDirectory": _rel(paths["supply_area_dir"]),
+                "representation": "mixResults.pUp / mixResults.pDown / eUp / eDown",
+                "meaning": "在未知详细配网拓扑、只知道资源属于供电区1的情况下，将 ES、EV、TCL、PV、RL 五类资源做整体异类聚合；不考虑潮流、电压和线路约束，也不包含黑箱用户",
+                "supplyAreaResourceMapping": {"supply_area_1": ["ES", "EV", "TCL", "PV", "RL"]},
+                "outputs": supply_area_results,
             },
             "变电站级拓扑潮流聚合": {
                 "output": _rel(paths["substation_result"]),
@@ -383,6 +396,44 @@ def run_bm4_for_time_scale(time_scale_key, identified):
             run_heterogeneous_aggregation(_rel(cfg_path))
             single_resource_bounds.append(_rel(bound_output))
 
+    black_box_user_dir = output_root / "BM4-2-black_box_user_bounds"
+    black_box_user_dir.mkdir(parents=True)
+    black_box_user_bounds = []
+    for result in build_black_box_user_bounds(time_context):
+        user_id = result["blackBoxUser"]["id"]
+        output = black_box_user_dir / f"{user_id}_bounds.json"
+        write_json(output, result)
+        black_box_user_bounds.append(_rel(output))
+
+    supply_area_dir = output_root / "BM4-3-supply_area"
+    supply_area_dir.mkdir(parents=True)
+    supply_area_input_dir = output_root / "_supply_area_inputs" / "supply_area_1"
+    supply_area_input_dir.mkdir(parents=True)
+    supply_area_resource_types = ["ES", "EV", "TCL", "PV", "RL"]
+    for resource_type in supply_area_resource_types:
+        shutil.copy2(resource_outputs[resource_type], supply_area_input_dir / resource_outputs[resource_type].name)
+
+    supply_area_result = supply_area_dir / "supply_area_1_aggregation_result.json"
+    supply_area_cfg = {
+        "input": {"directory": _rel(supply_area_input_dir), "pattern": "*.json"},
+        "output": {
+            "filepath": _rel(supply_area_result),
+            "location": "supply_area_1",
+            "description": f"BM4-3 供电区1异类资源聚合能力评估（{time_context['name']}尺度，不考虑潮流、电压和线路约束）",
+        },
+        "global": {"dim": None, "deltaT": None, "tNow": None},
+        "soc_constraint": _soc_constraint(time_scale_key, time_context),
+        "solver": {"name": "ECOS_BB", "verbose": False},
+    }
+    supply_area_cfg_path = output_root / "HeterAggInput" / "supply_area" / "supply_area_1_heter_config.json"
+    write_json(supply_area_cfg_path, supply_area_cfg)
+    run_heterogeneous_aggregation(_rel(supply_area_cfg_path))
+    supply_area_results = [{
+        "supplyArea": "supply_area_1",
+        "resourceTypes": supply_area_resource_types,
+        "output": _rel(supply_area_result),
+    }]
+
     node_heter_dir = output_root / "BM4-3-node_heterogeneous"
     node_heter_dir.mkdir(parents=True)
     node_heterogeneous_results = []
@@ -455,9 +506,11 @@ def run_bm4_for_time_scale(time_scale_key, identified):
     paths = {
         "input_dir": input_dir,
         "bm42_dir": bm42_dir,
+        "black_box_user_dir": black_box_user_dir,
         "transformer_dir": transformer_dir,
         "transformer_bounds_dir": transformer_bounds_dir,
         "node_heter_dir": node_heter_dir,
+        "supply_area_dir": supply_area_dir,
         "substation_result": substation_result,
     }
     summary = _summary_for_scale(
@@ -465,8 +518,10 @@ def run_bm4_for_time_scale(time_scale_key, identified):
         time_context,
         configs,
         single_resource_bounds,
+        black_box_user_bounds,
         transformer_bounds,
         node_heterogeneous_results,
+        supply_area_results,
         paths,
     )
     write_json(output_root / "module4_summary.json", summary)

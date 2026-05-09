@@ -446,8 +446,8 @@ def build_mix_aggregation_result(
 		"businessCaliber": {
 			"pUp": "功率上限，单位 kW",
 			"pDown": "功率下限，单位 kW",
-			"eUp": "能量上限，单位 kWh",
-			"eDown": "能量下限，单位 kWh",
+			"eUp": "总能量上限，单位 kWh",
+			"eDown": "总能量下限，单位 kWh",
 			"powerSignConvention": "正值表示资源从电网吸收有功功率；负值表示资源向电网注入有功功率"
 		}
 	}

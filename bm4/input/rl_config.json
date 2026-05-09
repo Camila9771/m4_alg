@@ -3,8 +3,8 @@
   "resource_type": "RL",
   "location": "node_9",
   "global": {
-    "dim": 12,
-    "deltaT": 0.001388888888888889,
+    "dim": 24,
+    "deltaT": 1.0,
     "tNow": 10,
     "RLNum": 3
   },

@@ -3,8 +3,8 @@
   "resource_type": "EV",
   "location": "node_8",
   "global": {
-    "dim": 12,
-    "deltaT": 0.001388888888888889,
+    "dim": 24,
+    "deltaT": 1.0,
     "tNow": "2024-03-28T10:00:00",
     "EVNum": 3,
     "p0": 0,

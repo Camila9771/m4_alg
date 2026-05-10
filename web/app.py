@@ -249,6 +249,25 @@ def load_black_box_user_results(scale_dir: Path) -> list[dict[str, Any]]:
     return results
 
 
+def load_node_heterogeneous_results(scale_dir: Path) -> list[dict[str, Any]]:
+    root = scale_dir / "BM4-3-node_heterogeneous"
+    if not root.exists():
+        return []
+    results = []
+    for path in sorted(root.glob("node_*_aggregation_result.json")):
+        results.append(normalize_series(read_json(path), "mixResults", "nodeHeterogeneous", path, "MIX"))
+    return results
+
+
+def load_supply_area_result(scale_dir: Path) -> dict[str, Any] | None:
+    return load_optional_series(
+        scale_dir / "BM4-3-supply_area" / "supply_area_1_aggregation_result.json",
+        "mixResults",
+        "supplyArea",
+        "MIX",
+    )
+
+
 def load_optional_series(path: Path, result_key: str, level: str, fallback_resource_type: str) -> dict[str, Any] | None:
     if not path.exists():
         return None
@@ -373,6 +392,30 @@ def bm4_2_results(time_scale: str) -> dict[str, Any]:
         "timeScale": summary.get("timeScale") or TIME_SCALES[time_scale],
         "single": load_single_resource_results(scale_dir),
         "blackBoxUsers": load_black_box_user_results(scale_dir),
+    }
+
+
+@app.get("/api/bm4-3/{time_scale}")
+def bm4_3_results(time_scale: str) -> dict[str, Any]:
+    validate_time_scale(time_scale)
+    scale_dir = OUTPUT_DIR / time_scale
+    if not scale_dir.exists():
+        raise HTTPException(status_code=404, detail=f"尚未生成 {time_scale} 时间尺度结果，请先运行算法")
+    summary_path = scale_dir / "module4_summary.json"
+    summary = read_json(summary_path) if summary_path.exists() else {}
+    substation = load_optional_series(
+        scale_dir / "BM4-3-substation_powerflow" / "substation_powerflow_result.json",
+        "aggregationResults",
+        "substation",
+        "POWERFLOW_AGGREGATION",
+    )
+    return {
+        "timeScale": summary.get("timeScale") or TIME_SCALES[time_scale],
+        "transformer": load_transformer_results(scale_dir),
+        "nodeHeterogeneous": load_node_heterogeneous_results(scale_dir),
+        "supplyArea": load_supply_area_result(scale_dir),
+        "substation": substation,
+        "nodeResourceMapping": NODE_RESOURCE_MAPPING,
     }
 
 

@@ -234,6 +234,21 @@ def load_transformer_results(scale_dir: Path) -> list[dict[str, Any]]:
     return results
 
 
+def load_black_box_user_results(scale_dir: Path) -> list[dict[str, Any]]:
+    root = scale_dir / "BM4-2-black_box_user_bounds"
+    if not root.exists():
+        return []
+    results = []
+    for path in sorted(root.glob("*_bounds.json")):
+        data = read_json(path)
+        series = normalize_series(data, "mixResults", "blackBoxUser", path, "BLACKBOXUSER")
+        bb_info = data.get("blackBoxUser") or {}
+        series["title"] = bb_info.get("name") or series["title"]
+        series["estimationMethod"] = bb_info.get("estimationMethod", "")
+        results.append(series)
+    return results
+
+
 def load_optional_series(path: Path, result_key: str, level: str, fallback_resource_type: str) -> dict[str, Any] | None:
     if not path.exists():
         return None
@@ -344,6 +359,21 @@ def bm4_1_params() -> dict[str, Any]:
     data = read_json(core_params_path)
     data["nodeResourceMapping"] = NODE_RESOURCE_MAPPING
     return data
+
+
+@app.get("/api/bm4-2/{time_scale}")
+def bm4_2_results(time_scale: str) -> dict[str, Any]:
+    validate_time_scale(time_scale)
+    scale_dir = OUTPUT_DIR / time_scale
+    if not scale_dir.exists():
+        raise HTTPException(status_code=404, detail=f"尚未生成 {time_scale} 时间尺度结果，请先运行算法")
+    summary_path = scale_dir / "module4_summary.json"
+    summary = read_json(summary_path) if summary_path.exists() else {}
+    return {
+        "timeScale": summary.get("timeScale") or TIME_SCALES[time_scale],
+        "single": load_single_resource_results(scale_dir),
+        "blackBoxUsers": load_black_box_user_results(scale_dir),
+    }
 
 
 @app.get("/api/time-scales")

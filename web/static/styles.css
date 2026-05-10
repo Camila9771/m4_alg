@@ -565,13 +565,233 @@ th {
   .kpi-grid,
   .object-kpi-grid,
   .workspace,
-  .detail-grid {
+  .detail-grid,
+  .bm41-cards,
+  .blackbox-cards {
     grid-template-columns: 1fr;
   }
 
   .sidebar {
     position: static;
   }
+}
+
+/* === BM4 Tab 与页面 === */
+
+.page-content {
+  animation: fadeIn 0.2s ease;
+}
+
+@keyframes fadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+/* BM4-1 参数辨识 */
+
+.bm41-toolbar {
+  margin-bottom: 16px;
+}
+
+.bm41-cards {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 18px;
+}
+
+.bm41-card {
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--panel);
+  text-align: center;
+  cursor: pointer;
+  transition: border-color 0.15s;
+}
+
+.bm41-card:hover {
+  border-color: var(--blue);
+}
+
+.bm41-card-type {
+  color: var(--blue);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.bm41-card-count {
+  margin: 6px 0 4px;
+  font-size: 24px;
+  font-weight: 800;
+  line-height: 1.2;
+}
+
+.bm41-card-range {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.bm41-panels {
+  display: grid;
+  gap: 8px;
+}
+
+.bm41-group {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--panel);
+  overflow: hidden;
+}
+
+.bm41-group-header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 16px;
+  background: #f5f7fa;
+  cursor: pointer;
+  user-select: none;
+}
+
+.bm41-group-header:hover {
+  background: #eef4fa;
+}
+
+.bm41-group-toggle {
+  font-weight: 700;
+  color: #36536f;
+  width: 16px;
+}
+
+.bm41-group-title {
+  font-weight: 600;
+  flex: 1;
+}
+
+.bm41-group-meta {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.bm41-group-body {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 12px 16px;
+}
+
+.bm41-group.collapsed .bm41-group-body {
+  display: none;
+}
+
+.bm41-group.collapsed .bm41-group-toggle {
+  transform: rotate(-90deg);
+}
+
+.bm41-device {
+  min-width: 140px;
+  flex: 1;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: #fbfcfe;
+}
+
+.bm41-device-name {
+  font-weight: 600;
+  font-size: 13px;
+  margin-bottom: 4px;
+}
+
+.bm41-device-param {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+/* BM4-2 黑箱用户 */
+
+.blackbox-section {
+  margin-top: 24px;
+  padding-top: 20px;
+  border-top: 2px dashed var(--line);
+}
+
+.blackbox-header {
+  margin-bottom: 14px;
+}
+
+.blackbox-header h2 {
+  margin-bottom: 4px;
+}
+
+.blackbox-cards {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.blackbox-card {
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--panel);
+  cursor: pointer;
+  transition: border-color 0.15s;
+}
+
+.blackbox-card:hover,
+.blackbox-card.active {
+  border-color: var(--blue);
+}
+
+.blackbox-card.active {
+  background: var(--blue-soft);
+}
+
+.blackbox-card-title {
+  font-weight: 600;
+  margin-bottom: 8px;
+}
+
+.blackbox-card-stats {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+
+.blackbox-card-stat {
+  font-size: 12px;
+}
+
+.blackbox-card-stat span {
+  color: var(--muted);
+}
+
+.blackbox-card-stat strong {
+  display: block;
+  font-size: 14px;
+  margin-top: 2px;
+}
+
+/* BM4-3 供电区分隔 */
+
+.supply-area-divider {
+  margin: 12px 0;
+  border-top: 2px dashed var(--line);
+  position: relative;
+}
+
+.supply-area-divider::after {
+  content: "无拓扑场景";
+  position: absolute;
+  top: -8px;
+  left: 8px;
+  padding: 0 6px;
+  background: var(--panel);
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: 700;
 }
 
 @media (max-width: 560px) {

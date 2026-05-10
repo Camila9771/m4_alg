@@ -1,25 +1,21 @@
 const state = {
+  activeTab: "bm4-3",
   timeScales: [],
   timeScale: "fast",
-  payload: null,
-  selectedNodeId: null,
-  expandedNodeIds: new Set(["substation:demo", "feeder:feeder_1", "transformer:transformer_1"]),
+  bm41: { data: null, view: "resource" },
+  bm42: { data: null, selectedId: null, expandedIds: new Set() },
+  bm43: { data: null, selectedId: null, expandedIds: new Set(["substation:root"]) },
 };
 
-const levelLabels = {
-  single: "BM4-2 单体资源",
-  transformer: "BM4-3 台区同类聚合",
-  transformerTotal: "台区汇总",
-  feeder: "BM4-3 馈线异类聚合",
-  substation: "BM4-3 变电站约束聚合",
-};
+const RESOURCE_ORDER = ["ES", "EV", "TCL", "PV", "RL"];
 
 const topologyLabels = {
-  substation: "站",
-  feeder: "线",
-  transformer: "台区",
-  transformerResource: "同类聚合",
+  substation: "变电站",
+  nodeHeterogeneous: "节点",
+  transformer: "同类聚合",
   single: "单体资源",
+  supplyArea: "供电区",
+  blackBoxUser: "黑箱用户",
 };
 
 const colors = {
@@ -32,14 +28,13 @@ const colors = {
   muted: "#6b7785",
 };
 
-const $ = (selector) => document.querySelector(selector);
+const $ = (sel) => document.querySelector(sel);
 
 function formatNumber(value, digits = 2) {
   if (value === null || value === undefined || Number.isNaN(Number(value))) return "-";
-  return Number(value).toLocaleString("zh-CN", {
-    minimumFractionDigits: digits,
-    maximumFractionDigits: digits,
-  });
+  const num = Number(value);
+  if (Math.abs(num) < 1e-6) return "0";
+  return num.toLocaleString("zh-CN", { minimumFractionDigits: digits, maximumFractionDigits: digits });
 }
 
 function showToast(message) {
@@ -54,362 +49,13 @@ async function fetchJson(url, options) {
   const response = await fetch(url, options);
   const text = await response.text();
   const data = text ? JSON.parse(text) : {};
-  if (!response.ok) {
-    throw new Error(data.detail || response.statusText);
-  }
+  if (!response.ok) throw new Error(data.detail || response.statusText);
   return data;
 }
 
-function currentScaleMeta() {
-  return state.payload?.timeScale || state.timeScales.find((item) => item.key === state.timeScale) || {};
-}
+/* ─── Drawing (reused for BM4-2 and BM4-3) ─── */
 
-function asArray(value) {
-  if (!value) return [];
-  return Array.isArray(value) ? value : [value];
-}
-
-function getLevelSeries(level) {
-  const results = state.payload?.results || {};
-  const value = results[level];
-  return asArray(value);
-}
-
-function sumValues(values) {
-  const nums = values.filter((value) => value !== null && value !== undefined && !Number.isNaN(Number(value))).map(Number);
-  return nums.length ? nums.reduce((total, value) => total + value, 0) : null;
-}
-
-function statsFromPoints(points, eUp, eDown) {
-  const pUp = points.map((point) => point.pUp).filter((value) => value !== null && value !== undefined);
-  const pDown = points.map((point) => point.pDown).filter((value) => value !== null && value !== undefined);
-  return {
-    maxPUp: pUp.length ? Math.max(...pUp) : null,
-    minPDown: pDown.length ? Math.min(...pDown) : null,
-    avgPUp: pUp.length ? pUp.reduce((total, value) => total + value, 0) / pUp.length : null,
-    avgPDown: pDown.length ? pDown.reduce((total, value) => total + value, 0) / pDown.length : null,
-    eUp,
-    eDown,
-  };
-}
-
-function buildSyntheticSeries(id, title, description, children) {
-  const series = children.map((child) => child.series).filter(Boolean);
-  const template = series[0];
-  if (!template) return null;
-  const points = template.points.map((point, index) => ({
-    ...point,
-    pUp: sumValues(series.map((item) => item.points[index]?.pUp)),
-    pDown: sumValues(series.map((item) => item.points[index]?.pDown)),
-    baseline: sumValues(series.map((item) => item.points[index]?.baseline)),
-  }));
-  const eUp = sumValues(series.map((item) => item.stats?.eUp));
-  const eDown = sumValues(series.map((item) => item.stats?.eDown));
-  return {
-    id,
-    level: "transformerTotal",
-    title,
-    description,
-    resourceType: "MIX",
-    resourceLabel: "台区汇总",
-    source: "由当前台区5类同类聚合结果汇总",
-    global: template.global,
-    containedResources: series.map((item) => item.resourceType),
-    stats: statsFromPoints(points, eUp, eDown),
-    points,
-  };
-}
-
-function transformerNameFromTitle(title) {
-  const match = String(title || "").match(/^(transformer_\d+)/i);
-  return match ? match[1] : "transformer_1";
-}
-
-function sortByResource(items) {
-  const order = ["ES", "EV", "TCL", "PV", "RL"];
-  const rank = (item) => {
-    const index = order.indexOf(item.resourceType);
-    return index === -1 ? order.length : index;
-  };
-  return [...items].sort((a, b) => rank(a) - rank(b) || String(a.title).localeCompare(String(b.title), "zh-CN"));
-}
-
-function buildTopology() {
-  const results = state.payload?.results || {};
-  const substation = results.substation;
-  const feeder = results.feeder;
-  const transformerSeries = sortByResource(getLevelSeries("transformer"));
-  const singleSeries = sortByResource(getLevelSeries("single"));
-  const transformerName = transformerNameFromTitle(transformerSeries[0]?.title);
-
-  const resourceNodes = transformerSeries.map((series) => {
-    const singles = singleSeries
-      .filter((item) => item.resourceType === series.resourceType)
-      .map((item) => ({
-        id: `single:${item.id}`,
-        kind: "single",
-        title: item.title,
-        series: item,
-        children: [],
-      }));
-    return {
-      id: `transformer-resource:${series.resourceType}`,
-      kind: "transformerResource",
-      title: series.resourceLabel,
-      series,
-      children: singles,
-    };
-  });
-
-  const transformerNode = {
-    id: `transformer:${transformerName}`,
-    kind: "transformer",
-    title: transformerName,
-    series: buildSyntheticSeries(
-      `transformer-total:${transformerName}`,
-      transformerName,
-      "演示台区汇总：当前按5类同类聚合结果合成，正式多台区需要真实拓扑归属数据。",
-      resourceNodes,
-    ),
-    children: resourceNodes,
-  };
-
-  const feederNode = {
-    id: "feeder:feeder_1",
-    kind: "feeder",
-    title: feeder?.title || "feeder_1",
-    series: feeder,
-    children: [transformerNode],
-  };
-
-  return [
-    {
-      id: "substation:demo",
-      kind: "substation",
-      title: substation?.title || "演示变电站",
-      series: substation,
-      children: [feederNode],
-    },
-  ];
-}
-
-function flattenTree(nodes) {
-  return nodes.flatMap((node) => [node, ...flattenTree(node.children || [])]);
-}
-
-function pathToNode(nodes, targetId, ancestors = []) {
-  for (const node of nodes) {
-    const path = [...ancestors, node];
-    if (node.id === targetId) return path;
-    const childPath = pathToNode(node.children || [], targetId, path);
-    if (childPath) return childPath;
-  }
-  return null;
-}
-
-function expandableNodeIds(nodes) {
-  return flattenTree(nodes)
-    .filter((node) => node.children?.length)
-    .map((node) => node.id);
-}
-
-function getSelectedSeries() {
-  return getSelectedNode()?.series || null;
-}
-
-function getSelectedNode() {
-  const nodes = flattenTree(buildTopology());
-  if (!nodes.length) return null;
-  if (!state.selectedNodeId || !nodes.some((node) => node.id === state.selectedNodeId)) {
-    state.selectedNodeId = nodes[0].id;
-  }
-  return nodes.find((node) => node.id === state.selectedNodeId) || nodes[0];
-}
-
-function selectedPathText() {
-  const tree = buildTopology();
-  const selected = getSelectedNode();
-  if (!selected) return "-";
-  return (pathToNode(tree, selected.id) || [selected]).map((node) => node.title).join(" / ");
-}
-
-function renderScaleTabs() {
-  const wrap = $("#scale-tabs");
-  wrap.innerHTML = "";
-  state.timeScales.forEach((scale) => {
-    const button = document.createElement("button");
-    button.type = "button";
-    button.textContent = scale.name;
-    button.className = scale.key === state.timeScale ? "active" : "";
-    button.addEventListener("click", () => {
-      if (state.timeScale === scale.key) return;
-      state.timeScale = scale.key;
-      loadResults();
-    });
-    wrap.appendChild(button);
-  });
-}
-
-function expandAllTopology() {
-  state.expandedNodeIds = new Set(expandableNodeIds(buildTopology()));
-  renderDashboard();
-}
-
-function collapseAllTopology() {
-  state.expandedNodeIds = new Set();
-  renderDashboard();
-}
-
-function nodeMetaText(node) {
-  const children = node.children?.length || 0;
-  const stats = node.series?.stats || {};
-  const parts = [];
-  if (children) parts.push(`${children} 个下级`);
-  if (stats.maxPUp !== null && stats.maxPUp !== undefined) parts.push(`pUp ${formatNumber(stats.maxPUp)} kW`);
-  if (!parts.length && node.series?.resourceLabel) parts.push(node.series.resourceLabel);
-  return parts.join(" · ");
-}
-
-function renderTreeNode(node, depth = 0) {
-  const hasChildren = Boolean(node.children?.length);
-  const isExpanded = state.expandedNodeIds.has(node.id);
-  const toggleLabel = hasChildren ? (isExpanded ? "−" : "+") : "";
-  const button = document.createElement("button");
-  button.type = "button";
-  button.className = `tree-node ${node.id === state.selectedNodeId ? "active" : ""}`;
-  button.style.setProperty("--depth", depth);
-  button.innerHTML = `
-    <span class="tree-toggle">${toggleLabel}</span>
-    <span class="tree-kind">${topologyLabels[node.kind] || node.kind}</span>
-    <span class="tree-main">${node.title}</span>
-    <span class="tree-meta">${nodeMetaText(node)}</span>
-  `;
-  button.addEventListener("click", (event) => {
-    if (event.target.closest(".tree-toggle") && hasChildren) {
-      if (isExpanded) state.expandedNodeIds.delete(node.id);
-      else state.expandedNodeIds.add(node.id);
-      renderDashboard();
-      return;
-    }
-    state.selectedNodeId = node.id;
-    renderDashboard();
-  });
-
-  const fragment = document.createDocumentFragment();
-  fragment.appendChild(button);
-  if (isExpanded) {
-    (node.children || []).forEach((child) => fragment.appendChild(renderTreeNode(child, depth + 1)));
-  }
-  return fragment;
-}
-
-function renderTopologyTree() {
-  const wrap = $("#topology-tree");
-  const tree = buildTopology();
-  wrap.innerHTML = "";
-  if (!tree.length) {
-    wrap.innerHTML = '<div class="muted">暂无拓扑结果</div>';
-    return;
-  }
-  if (!state.selectedNodeId) state.selectedNodeId = tree[0].id;
-  tree.forEach((node) => wrap.appendChild(renderTreeNode(node)));
-}
-
-function renderObjectSummary() {
-  const node = getSelectedNode();
-  const series = node?.series;
-  if (!node || !series) {
-    $("#object-summary").innerHTML = '<div class="muted">暂无对象</div>';
-    return;
-  }
-  $("#object-summary").innerHTML = `
-    <strong>${node.title}</strong>
-    <span>${topologyLabels[node.kind] || node.kind} · ${series.resourceLabel || "-"} · ${series.source || "-"}</span>
-  `;
-}
-
-function renderChildrenList() {
-  const node = getSelectedNode();
-  const children = node?.children || [];
-  const wrap = $("#children-list");
-  if (!children.length) {
-    wrap.innerHTML = '<div class="muted">无下级对象</div>';
-    return;
-  }
-  wrap.innerHTML = "";
-  children.forEach((child) => {
-    const button = document.createElement("button");
-    button.type = "button";
-    button.className = "child-item";
-    button.innerHTML = `
-      <span>${topologyLabels[child.kind] || child.kind}</span>
-      <strong>${child.title}</strong>
-      <small>${nodeMetaText(child)}</small>
-    `;
-    button.addEventListener("click", () => {
-      state.selectedNodeId = child.id;
-      renderDashboard();
-    });
-    wrap.appendChild(button);
-  });
-}
-
-function objectKpiItems() {
-  const node = getSelectedNode();
-  const series = node?.series || {};
-  const stats = series.stats || {};
-  return [
-    ["对象层级", topologyLabels[node?.kind] || "-"],
-    ["下级数量", `${node?.children?.length || 0}`],
-    ["pUp 峰值", `${formatNumber(stats.maxPUp)} kW`],
-    ["pDown 谷值", `${formatNumber(stats.minPDown)} kW`],
-    ["eUp", `${formatNumber(stats.eUp, 3)} kWh`],
-    ["eDown", `${formatNumber(stats.eDown, 3)} kWh`],
-  ];
-}
-
-function renderObjectKpis() {
-  $("#object-kpi-grid").innerHTML = objectKpiItems()
-    .map(([label, value]) => `<div class="kpi"><span>${label}</span><strong>${value}</strong></div>`)
-    .join("");
-}
-
-function renderHeader() {
-  const scale = currentScaleMeta();
-  $("#scale-title").textContent = `${scale.name || "-"} · ${scale.key || state.timeScale}`;
-  $("#scale-horizon").textContent = `${scale.horizon || "-"} · ${scale.step || "-"} · dim ${scale.dim || "-"}`;
-  $("#current-path").textContent = selectedPathText();
-  $("#summary-source").textContent = state.payload?.summarySource || "-";
-}
-
-function renderEnergy(series) {
-  const stats = series?.stats || {};
-  $("#energy-box").innerHTML = `
-    <div class="metric"><span>eUp / kWh</span><strong>${formatNumber(stats.eUp, 3)}</strong></div>
-    <div class="metric"><span>eDown / kWh</span><strong>${formatNumber(stats.eDown, 3)}</strong></div>
-    <div class="metric"><span>pUp 峰值 / kW</span><strong>${formatNumber(stats.maxPUp, 3)}</strong></div>
-    <div class="metric"><span>pDown 谷值 / kW</span><strong>${formatNumber(stats.minPDown, 3)}</strong></div>
-  `;
-}
-
-function renderTable(series) {
-  const rows = series?.points || [];
-  $("#detail-body").innerHTML = rows
-    .map(
-      (row) => `
-        <tr>
-          <td>${row.label}</td>
-          <td>${formatNumber(row.pDown, 3)}</td>
-          <td>${formatNumber(row.pUp, 3)}</td>
-          <td>${formatNumber(row.baseline, 3)}</td>
-        </tr>
-      `,
-    )
-    .join("");
-}
-
-function drawChart(series) {
-  const canvas = $("#bounds-chart");
+function drawChart(canvas, series) {
   const rect = canvas.getBoundingClientRect();
   const dpr = window.devicePixelRatio || 1;
   canvas.width = Math.max(640, Math.floor(rect.width * dpr));
@@ -431,23 +77,20 @@ function drawChart(series) {
   const plotW = width - margin.left - margin.right;
   const plotH = height - margin.top - margin.bottom;
   const values = [];
-  series.points.forEach((point) => {
-    ["pUp", "pDown", "baseline"].forEach((key) => {
-      if (point[key] !== null && point[key] !== undefined) values.push(Number(point[key]));
+  series.points.forEach((p) => {
+    ["pUp", "pDown", "baseline"].forEach((k) => {
+      if (p[k] !== null && p[k] !== undefined) values.push(Number(p[k]));
     });
   });
   let min = Math.min(...values);
   let max = Math.max(...values);
-  if (min === max) {
-    min -= 1;
-    max += 1;
-  }
-  const padding = (max - min) * 0.14;
-  min -= padding;
-  max += padding;
+  if (min === max) { min -= 1; max += 1; }
+  const pad = (max - min) * 0.14;
+  min -= pad;
+  max += pad;
 
-  const x = (index) => margin.left + (plotW * index) / Math.max(1, series.points.length - 1);
-  const y = (value) => margin.top + ((max - value) / (max - min)) * plotH;
+  const x = (i) => margin.left + (plotW * i) / Math.max(1, series.points.length - 1);
+  const y = (v) => margin.top + ((max - v) / (max - min)) * plotH;
 
   ctx.strokeStyle = colors.grid;
   ctx.lineWidth = 1;
@@ -455,39 +98,27 @@ function drawChart(series) {
   ctx.font = "12px system-ui";
   ctx.textAlign = "right";
   ctx.textBaseline = "middle";
-  for (let i = 0; i <= 4; i += 1) {
-    const value = min + ((max - min) * i) / 4;
-    const yy = y(value);
-    ctx.beginPath();
-    ctx.moveTo(margin.left, yy);
-    ctx.lineTo(margin.left + plotW, yy);
-    ctx.stroke();
-    ctx.fillText(formatNumber(value, 1), margin.left - 8, yy);
+  for (let i = 0; i <= 4; i++) {
+    const v = min + ((max - min) * i) / 4;
+    const yy = y(v);
+    ctx.beginPath(); ctx.moveTo(margin.left, yy); ctx.lineTo(margin.left + plotW, yy); ctx.stroke();
+    ctx.fillText(formatNumber(v, 1), margin.left - 8, yy);
   }
 
   ctx.textAlign = "center";
   ctx.textBaseline = "top";
-  const labelStep = Math.ceil(series.points.length / 8);
-  series.points.forEach((point, index) => {
-    if (index % labelStep === 0 || index === series.points.length - 1) {
-      ctx.fillText(point.label, x(index), margin.top + plotH + 14);
-    }
+  const step = Math.ceil(series.points.length / 8);
+  series.points.forEach((p, i) => {
+    if (i % step === 0 || i === series.points.length - 1)
+      ctx.fillText(p.label, x(i), margin.top + plotH + 14);
   });
 
-  const upPoints = series.points.filter((point) => point.pUp !== null);
-  const downPoints = series.points.filter((point) => point.pDown !== null);
-  if (upPoints.length && downPoints.length) {
+  const up = series.points.filter((p) => p.pUp !== null);
+  const dn = series.points.filter((p) => p.pDown !== null);
+  if (up.length && dn.length) {
     ctx.beginPath();
-    series.points.forEach((point, index) => {
-      const xx = x(index);
-      const yy = y(point.pUp);
-      if (index === 0) ctx.moveTo(xx, yy);
-      else ctx.lineTo(xx, yy);
-    });
-    [...series.points].reverse().forEach((point, reverseIndex) => {
-      const index = series.points.length - 1 - reverseIndex;
-      ctx.lineTo(x(index), y(point.pDown));
-    });
+    series.points.forEach((p, i) => { const xx = x(i); i === 0 ? ctx.moveTo(xx, y(p.pUp)) : ctx.lineTo(xx, y(p.pUp)); });
+    [...series.points].reverse().forEach((p, ri) => { ctx.lineTo(x(series.points.length - 1 - ri), y(p.pDown)); });
     ctx.closePath();
     ctx.fillStyle = colors.fill;
     ctx.fill();
@@ -507,97 +138,543 @@ function drawChart(series) {
 }
 
 function drawLine(ctx, points, key, x, y, color, dashed) {
-  const available = points.filter((point) => point[key] !== null && point[key] !== undefined);
-  if (!available.length) return;
+  if (!points.some((p) => p[key] !== null && p[key] !== undefined)) return;
   ctx.save();
   ctx.strokeStyle = color;
   ctx.lineWidth = 2;
   ctx.setLineDash(dashed ? [6, 5] : []);
   ctx.beginPath();
-  points.forEach((point, index) => {
-    if (point[key] === null || point[key] === undefined) return;
-    const xx = x(index);
-    const yy = y(point[key]);
-    if (index === 0) ctx.moveTo(xx, yy);
-    else ctx.lineTo(xx, yy);
+  points.forEach((p, i) => {
+    if (p[key] === null || p[key] === undefined) return;
+    i === 0 ? ctx.moveTo(x(i), y(p[key])) : ctx.lineTo(x(i), y(p[key]));
   });
   ctx.stroke();
   ctx.restore();
 }
 
-function renderChartPanel() {
-  const node = getSelectedNode();
-  const series = getSelectedSeries();
-  const levelLabel = series ? levelLabels[series.level] || topologyLabels[node?.kind] || "结果对象" : "结果对象";
-  $("#chart-title").textContent = series ? `${topologyLabels[node?.kind] || levelLabel} · ${series.title}` : levelLabel;
-  $("#chart-subtitle").textContent = series?.description || "";
-  $("#baseline-legend").style.display = series?.points?.some((point) => point.baseline !== null) ? "" : "none";
-  renderObjectKpis();
-  renderEnergy(series);
-  renderChildrenList();
-  renderTable(series);
-  window.requestAnimationFrame(() => drawChart(series));
+/* ─── Shared helpers ─── */
+
+function currentScaleMeta() {
+  const tab = state.activeTab;
+  const payload = tab === "bm4-2" ? state.bm42.data : tab === "bm4-3" ? state.bm43.data : null;
+  return payload?.timeScale || state.timeScales.find((s) => s.key === state.timeScale) || {};
 }
 
-function renderDashboard() {
-  renderScaleTabs();
-  renderTopologyTree();
-  renderObjectSummary();
-  renderHeader();
-  renderChartPanel();
+function sortByResource(items) {
+  const rank = (it) => { const i = RESOURCE_ORDER.indexOf(it.resourceType); return i === -1 ? RESOURCE_ORDER.length : i; };
+  return [...items].sort((a, b) => rank(a) - rank(b) || String(a.title).localeCompare(String(b.title), "zh-CN"));
 }
 
-async function loadTimeScales() {
-  const data = await fetchJson("/api/time-scales");
-  state.timeScales = data.items || [];
-  if (!state.timeScales.some((item) => item.key === state.timeScale)) {
-    state.timeScale = state.timeScales[0]?.key || "fast";
-  }
+/* ─── Tab / Scale navigation ─── */
+
+function renderModuleTabs() {
+  const tabs = [
+    { key: "bm4-1", label: "BM4-1 参数辨识" },
+    { key: "bm4-2", label: "BM4-2 单体能力" },
+    { key: "bm4-3", label: "BM4-3 聚合分析" },
+  ];
+  const wrap = $("#module-tabs");
+  wrap.innerHTML = "";
+  tabs.forEach((t) => {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.textContent = t.label;
+    btn.className = t.key === state.activeTab ? "active" : "";
+    btn.addEventListener("click", () => {
+      if (state.activeTab === t.key) return;
+      state.activeTab = t.key;
+      switchTab();
+    });
+    wrap.appendChild(btn);
+  });
 }
 
-async function loadResults() {
+function renderScaleTabs() {
+  const wrap = $("#scale-tabs");
+  wrap.innerHTML = "";
+  state.timeScales.forEach((s) => {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.textContent = s.name;
+    btn.className = s.key === state.timeScale ? "active" : "";
+    btn.addEventListener("click", () => {
+      if (state.timeScale === s.key) return;
+      state.timeScale = s.key;
+      loadCurrentTabData();
+    });
+    wrap.appendChild(btn);
+  });
+}
+
+function switchTab() {
+  renderModuleTabs();
+  document.querySelectorAll(".page-content").forEach((el) => (el.style.display = "none"));
+  const page = $(`#page-${state.activeTab}`);
+  if (page) page.style.display = "";
+
+  const hideForBm41 = state.activeTab === "bm4-1";
+  $("#scale-tabs").style.display = hideForBm41 ? "none" : "";
+  $("#run-btn").style.display = hideForBm41 ? "none" : "";
+  $("#status-band").style.display = hideForBm41 ? "none" : "";
+
+  loadCurrentTabData();
+}
+
+async function loadCurrentTabData() {
   try {
-    const data = await fetchJson(`/api/results/${state.timeScale}`);
-    state.payload = data;
-    state.selectedNodeId = null;
-    state.expandedNodeIds = new Set(["substation:demo", "feeder:feeder_1", "transformer:transformer_1"]);
-    renderDashboard();
-  } catch (error) {
-    showToast(error.message);
+    if (state.activeTab === "bm4-1") {
+      if (!state.bm41.data) state.bm41.data = await fetchJson("/api/bm4-1/params");
+      renderBm41();
+    } else if (state.activeTab === "bm4-2") {
+      state.bm42.data = await fetchJson(`/api/bm4-2/${state.timeScale}`);
+      renderBm42();
+    } else {
+      state.bm43.data = await fetchJson(`/api/bm4-3/${state.timeScale}`);
+      renderBm43();
+    }
+    renderScaleTabs();
+    renderStatusBand();
+  } catch (err) {
+    showToast(err.message);
     renderScaleTabs();
   }
 }
 
+function renderStatusBand() {
+  const scale = currentScaleMeta();
+  $("#scale-title").textContent = `${scale.name || "-"} · ${scale.key || state.timeScale}`;
+  $("#scale-horizon").textContent = `${scale.horizon || "-"} · ${scale.step || "-"} · dim ${scale.dim || "-"}`;
+  $("#current-path").textContent = "-";
+  $("#summary-source").textContent = "-";
+}
+
+/* ─── BM4-1 参数辨识 ─── */
+
+function renderBm41() {
+  renderBm41ViewTabs();
+  if (state.bm41.view === "resource") renderBm41ByResource();
+  else renderBm41ByNode();
+}
+
+function renderBm41ViewTabs() {
+  const wrap = $("#bm41-view-tabs");
+  wrap.innerHTML = "";
+  [{ key: "resource", label: "按资源类型" }, { key: "node", label: "按节点" }].forEach((t) => {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.textContent = t.label;
+    btn.className = t.key === state.bm41.view ? "active" : "";
+    btn.addEventListener("click", () => { state.bm41.view = t.key; renderBm41(); });
+    wrap.appendChild(btn);
+  });
+}
+
+function paramRange(devices) {
+  if (!devices?.length) return "";
+  const allParams = devices.flatMap((d) => d.parameters || []);
+  if (!allParams.length) return "";
+  const label = allParams[0].label;
+  const unit = allParams[0].unit;
+  const vals = allParams.map((p) => p.value).filter((v) => v !== null && v !== undefined);
+  if (!vals.length) return "";
+  const lo = Math.min(...vals);
+  const hi = Math.max(...vals);
+  const fmt = (v) => Number(v).toFixed(2);
+  return lo === hi ? `${label} ${fmt(lo)} ${unit}` : `${label} ${fmt(lo)}~${fmt(hi)} ${unit}`;
+}
+
+function renderBm41ByResource() {
+  const data = state.bm41.data;
+  if (!data) return;
+  const cardsWrap = $("#bm41-cards");
+  const panelsWrap = $("#bm41-panels");
+  cardsWrap.innerHTML = "";
+  panelsWrap.innerHTML = "";
+
+  RESOURCE_ORDER.forEach((type) => {
+    const devices = data[type] || [];
+    if (!devices.length) return;
+    const typeName = devices[0]?.resourceTypeName || type;
+
+    cardsWrap.innerHTML += `
+      <div class="bm41-card">
+        <div class="bm41-card-type">${typeName} ${type}</div>
+        <div class="bm41-card-count">${devices.length} <span style="font-size:14px;font-weight:400">台</span></div>
+        <div class="bm41-card-range">${paramRange(devices)}</div>
+      </div>`;
+
+    const deviceHtml = devices.map((d) => `
+      <div class="bm41-device">
+        <div class="bm41-device-name">${d.name}</div>
+        ${(d.parameters || []).map((p) => `<div class="bm41-device-param">${p.label}: ${p.displayValue}</div>`).join("")}
+      </div>`).join("");
+
+    panelsWrap.innerHTML += `
+      <div class="bm41-group" data-type="${type}">
+        <div class="bm41-group-header" onclick="this.parentElement.classList.toggle('collapsed')">
+          <span class="bm41-group-toggle">▼</span>
+          <span class="bm41-group-title">${typeName} ${type}</span>
+          <span class="bm41-group-meta">${devices.length} 台 · ${paramRange(devices)}</span>
+        </div>
+        <div class="bm41-group-body">${deviceHtml}</div>
+      </div>`;
+  });
+}
+
+function renderBm41ByNode() {
+  const data = state.bm41.data;
+  if (!data) return;
+  const mapping = data.nodeResourceMapping || {};
+  const cardsWrap = $("#bm41-cards");
+  const panelsWrap = $("#bm41-panels");
+  cardsWrap.innerHTML = "";
+  panelsWrap.innerHTML = "";
+
+  Object.entries(mapping).forEach(([node, types]) => {
+    const allDevices = types.flatMap((t) => data[t] || []);
+    cardsWrap.innerHTML += `
+      <div class="bm41-card">
+        <div class="bm41-card-type">${node}</div>
+        <div class="bm41-card-count">${allDevices.length} <span style="font-size:14px;font-weight:400">台</span></div>
+        <div class="bm41-card-range">${types.join(", ")}</div>
+      </div>`;
+
+    const deviceHtml = allDevices.map((d) => `
+      <div class="bm41-device">
+        <div class="bm41-device-name">${d.name}</div>
+        ${(d.parameters || []).map((p) => `<div class="bm41-device-param">${p.label}: ${p.displayValue}</div>`).join("")}
+      </div>`).join("");
+
+    panelsWrap.innerHTML += `
+      <div class="bm41-group">
+        <div class="bm41-group-header" onclick="this.parentElement.classList.toggle('collapsed')">
+          <span class="bm41-group-toggle">▼</span>
+          <span class="bm41-group-title">${node}</span>
+          <span class="bm41-group-meta">${allDevices.length} 台 · ${types.join(", ")}</span>
+        </div>
+        <div class="bm41-group-body">${deviceHtml}</div>
+      </div>`;
+  });
+}
+
+/* ─── BM4-2 单体能力 ─── */
+
+function bm42Tree() {
+  const data = state.bm42.data;
+  if (!data) return [];
+  const singles = sortByResource(data.single || []);
+  const groups = {};
+  singles.forEach((s) => {
+    if (!groups[s.resourceType]) groups[s.resourceType] = [];
+    groups[s.resourceType].push(s);
+  });
+
+  return RESOURCE_ORDER.filter((t) => groups[t]).map((type) => ({
+    id: `resource:${type}`,
+    kind: "transformer",
+    title: `${(groups[type][0] || {}).resourceLabel || type}`,
+    series: null,
+    children: groups[type].map((s) => ({
+      id: `single:${s.id}`,
+      kind: "single",
+      title: s.title,
+      series: s,
+      children: [],
+    })),
+  }));
+}
+
+function flatTree(nodes) {
+  return nodes.flatMap((n) => [n, ...flatTree(n.children || [])]);
+}
+
+function getSelected(tree, stateObj) {
+  const flat = flatTree(tree);
+  if (!flat.length) return null;
+  if (!stateObj.selectedId || !flat.some((n) => n.id === stateObj.selectedId)) {
+    stateObj.selectedId = flat.find((n) => n.series)?.id || flat[0].id;
+  }
+  return flat.find((n) => n.id === stateObj.selectedId) || flat[0];
+}
+
+function renderTreeNodes(container, tree, stateObj, onRender) {
+  container.innerHTML = "";
+  if (!tree.length) { container.innerHTML = '<div class="muted">暂无数据</div>'; return; }
+  tree.forEach((n) => container.appendChild(buildTreeNode(n, 0, stateObj, onRender)));
+}
+
+function buildTreeNode(node, depth, stateObj, onRender) {
+  const hasChildren = Boolean(node.children?.length);
+  const isExpanded = stateObj.expandedIds.has(node.id);
+  const btn = document.createElement("button");
+  btn.type = "button";
+  btn.className = `tree-node ${node.id === stateObj.selectedId ? "active" : ""}`;
+  btn.style.setProperty("--depth", depth);
+
+  const metaParts = [];
+  if (node.children?.length) metaParts.push(`${node.children.length} 个下级`);
+  const stats = node.series?.stats;
+  if (stats?.maxPUp !== null && stats?.maxPUp !== undefined) metaParts.push(`功率上限 ${formatNumber(stats.maxPUp)} kW`);
+  if (!metaParts.length && node.series?.containedResources?.length)
+    metaParts.push(node.series.containedResources.join(", "));
+
+  btn.innerHTML = `
+    <span class="tree-toggle">${hasChildren ? (isExpanded ? "−" : "+") : ""}</span>
+    <span class="tree-kind">${topologyLabels[node.kind] || node.kind}</span>
+    <span class="tree-main">${node.title}</span>
+    <span class="tree-meta">${metaParts.join(" · ")}</span>
+  `;
+  btn.addEventListener("click", (e) => {
+    if (e.target.closest(".tree-toggle") && hasChildren) {
+      isExpanded ? stateObj.expandedIds.delete(node.id) : stateObj.expandedIds.add(node.id);
+      onRender();
+      return;
+    }
+    stateObj.selectedId = node.id;
+    onRender();
+  });
+
+  const frag = document.createDocumentFragment();
+  frag.appendChild(btn);
+  if (isExpanded) (node.children || []).forEach((c) => frag.appendChild(buildTreeNode(c, depth + 1, stateObj, onRender)));
+  return frag;
+}
+
+function renderPanel(prefix, series) {
+  const kpiEl = $(`#object-kpi-grid${prefix}`);
+  const energyEl = $(`#energy-box${prefix}`);
+  const titleEl = $(`#chart-title${prefix}`);
+  const subEl = $(`#chart-subtitle${prefix}`);
+  const baselineEl = $(`#baseline-legend${prefix}`);
+  const bodyEl = $(`#detail-body${prefix}`);
+  const canvas = $(`#bounds-chart${prefix}`);
+
+  const stats = series?.stats || {};
+  titleEl.textContent = series?.title || "-";
+  subEl.textContent = series?.description || "";
+  baselineEl.style.display = series?.points?.some((p) => p.baseline !== null) ? "" : "none";
+
+  kpiEl.innerHTML = [
+    ["资源类型", series?.resourceLabel || "-"],
+    ["下级数量", `${series?.containedResources?.length || 0}`],
+    ["功率上限峰值", `${formatNumber(stats.maxPUp)} kW`],
+    ["功率下限谷值", `${formatNumber(stats.minPDown)} kW`],
+    ["总能量上限", `${formatNumber(stats.eUp, 3)} kWh`],
+    ["总能量下限", `${formatNumber(stats.eDown, 3)} kWh`],
+  ].map(([l, v]) => `<div class="kpi"><span>${l}</span><strong>${v}</strong></div>`).join("");
+
+  energyEl.innerHTML = `
+    <div class="metric"><span>总能量上限 / kWh</span><strong>${formatNumber(stats.eUp, 3)}</strong></div>
+    <div class="metric"><span>总能量下限 / kWh</span><strong>${formatNumber(stats.eDown, 3)}</strong></div>
+    <div class="metric"><span>功率上限峰值 / kW</span><strong>${formatNumber(stats.maxPUp, 3)}</strong></div>
+    <div class="metric"><span>功率下限谷值 / kW</span><strong>${formatNumber(stats.minPDown, 3)}</strong></div>
+  `;
+
+  bodyEl.innerHTML = (series?.points || []).map((r) => `
+    <tr>
+      <td>${r.label}</td>
+      <td>${formatNumber(r.pDown, 3)}</td>
+      <td>${formatNumber(r.pUp, 3)}</td>
+      <td>${formatNumber(r.baseline, 3)}</td>
+    </tr>`).join("");
+
+  window.requestAnimationFrame(() => drawChart(canvas, series));
+}
+
+function renderBm42() {
+  const tree = bm42Tree();
+  const selected = getSelected(tree, state.bm42);
+
+  renderTreeNodes($("#topology-tree"), tree, state.bm42, renderBm42);
+  $("#object-summary").innerHTML = selected?.series
+    ? `<strong>${selected.title}</strong><span>${topologyLabels[selected.kind] || ""} · ${selected.series.resourceLabel || ""}</span>`
+    : '<div class="muted">暂无对象</div>';
+  $("#children-list").innerHTML = "";
+
+  renderPanel("", selected?.series);
+  renderBm42BlackBox();
+}
+
+function renderBm42BlackBox() {
+  const users = state.bm42.data?.blackBoxUsers || [];
+  const wrap = $("#blackbox-cards");
+  wrap.innerHTML = "";
+  users.forEach((u) => {
+    const stats = u.stats || {};
+    const card = document.createElement("div");
+    card.className = `blackbox-card ${state.bm42.selectedId === `bb:${u.id}` ? "active" : ""}`;
+    card.innerHTML = `
+      <div class="blackbox-card-title">${u.title}</div>
+      <div class="blackbox-card-stats">
+        <div class="blackbox-card-stat"><span>功率上限峰值</span><strong>${formatNumber(stats.maxPUp)} kW</strong></div>
+        <div class="blackbox-card-stat"><span>功率下限谷值</span><strong>${formatNumber(stats.minPDown)} kW</strong></div>
+        <div class="blackbox-card-stat"><span>总能量上限</span><strong>${formatNumber(stats.eUp, 3)} kWh</strong></div>
+        <div class="blackbox-card-stat"><span>总能量下限</span><strong>${formatNumber(stats.eDown, 3)} kWh</strong></div>
+      </div>
+    `;
+    card.addEventListener("click", () => {
+      state.bm42.selectedId = `bb:${u.id}`;
+      renderPanel("", u);
+      renderBm42BlackBox();
+    });
+    wrap.appendChild(card);
+  });
+}
+
+/* ─── BM4-3 聚合分析 ─── */
+
+function bm43Tree() {
+  const data = state.bm43.data;
+  if (!data) return { topo: [], supply: [] };
+  const mapping = data.nodeResourceMapping || {};
+  const transformerSeries = sortByResource(data.transformer || []);
+  const nodeSeries = data.nodeHeterogeneous || [];
+  const substation = data.substation;
+
+  const nodeNodes = Object.entries(mapping).map(([nodeName, types]) => {
+    const nodeData = nodeSeries.find((n) => n.title === nodeName || n.id.includes(nodeName.replace("node_", "node_")));
+    const children = types
+      .map((type) => transformerSeries.find((t) => t.resourceType === type))
+      .filter(Boolean)
+      .map((t) => ({
+        id: `transformer:${t.id}`,
+        kind: "transformer",
+        title: `${t.resourceLabel} 同类聚合`,
+        series: t,
+        children: [],
+      }));
+    return {
+      id: `node:${nodeName}`,
+      kind: "nodeHeterogeneous",
+      title: `${nodeName} [${types.join(",")}]`,
+      series: nodeData || null,
+      children,
+    };
+  });
+
+  const topo = [{
+    id: "substation:root",
+    kind: "substation",
+    title: substation?.title || "变电站",
+    series: substation,
+    children: nodeNodes,
+  }];
+
+  const supply = [];
+  if (data.supplyArea) {
+    supply.push({
+      id: "supply:area_1",
+      kind: "supplyArea",
+      title: `供电区1 [${(data.supplyArea.containedResources || []).join(",")}]`,
+      series: data.supplyArea,
+      children: [],
+    });
+  }
+
+  return { topo, supply };
+}
+
+function renderBm43() {
+  const { topo, supply } = bm43Tree();
+  const allNodes = [...flatTree(topo), ...flatTree(supply)];
+
+  if (!state.bm43.selectedId || !allNodes.some((n) => n.id === state.bm43.selectedId)) {
+    state.bm43.selectedId = allNodes[0]?.id;
+  }
+  const selected = allNodes.find((n) => n.id === state.bm43.selectedId) || allNodes[0];
+
+  renderTreeNodes($("#topology-tree-3"), topo, state.bm43, renderBm43);
+  renderTreeNodes($("#supply-area-tree"), supply, state.bm43, renderBm43);
+
+  const summaryEl = $("#object-summary-3");
+  summaryEl.innerHTML = selected?.series
+    ? `<strong>${selected.title}</strong><span>${topologyLabels[selected.kind] || ""} · ${selected.series.resourceLabel || ""}</span>`
+    : '<div class="muted">暂无对象</div>';
+
+  const childrenWrap = $("#children-list-3");
+  const children = selected?.children || [];
+  if (!children.length) {
+    childrenWrap.innerHTML = '<div class="muted">无下级对象</div>';
+  } else {
+    childrenWrap.innerHTML = "";
+    children.forEach((c) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "child-item";
+      btn.innerHTML = `<span>${topologyLabels[c.kind] || c.kind}</span><strong>${c.title}</strong>`;
+      btn.addEventListener("click", () => { state.bm43.selectedId = c.id; renderBm43(); });
+      childrenWrap.appendChild(btn);
+    });
+  }
+
+  renderPanel("-3", selected?.series);
+}
+
+/* ─── Algorithm run ─── */
+
 async function runAlgorithm() {
-  const button = $("#run-btn");
-  button.disabled = true;
-  button.textContent = "运行中";
+  const btn = $("#run-btn");
+  btn.disabled = true;
+  btn.textContent = "运行中";
   try {
-    state.payload = await fetchJson("/api/run", {
+    await fetchJson("/api/run", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ timeScale: state.timeScale }),
     });
-    state.selectedNodeId = null;
-    state.expandedNodeIds = new Set(["substation:demo", "feeder:feeder_1", "transformer:transformer_1"]);
-    renderDashboard();
+    state.bm41.data = null;
+    await loadCurrentTabData();
     showToast("算法运行完成");
-  } catch (error) {
-    showToast(error.message);
+  } catch (err) {
+    showToast(err.message);
   } finally {
-    button.disabled = false;
-    button.textContent = "运行算法";
+    btn.disabled = false;
+    btn.textContent = "运行算法";
   }
 }
 
-async function init() {
-  $("#run-btn").addEventListener("click", runAlgorithm);
-  $("#expand-all-btn").addEventListener("click", expandAllTopology);
-  $("#collapse-all-btn").addEventListener("click", collapseAllTopology);
-  window.addEventListener("resize", () => drawChart(getSelectedSeries()));
-  await loadTimeScales();
-  renderScaleTabs();
-  await loadResults();
+/* ─── Expand / Collapse ─── */
+
+function expandAll(tree, stateObj) {
+  flatTree(tree).filter((n) => n.children?.length).forEach((n) => stateObj.expandedIds.add(n.id));
 }
 
-init().catch((error) => showToast(error.message));
+function collapseAll(stateObj) {
+  stateObj.expandedIds = new Set();
+}
+
+/* ─── Init ─── */
+
+async function init() {
+  $("#run-btn").addEventListener("click", runAlgorithm);
+
+  $("#expand-all-btn").addEventListener("click", () => { expandAll(bm42Tree(), state.bm42); renderBm42(); });
+  $("#collapse-all-btn").addEventListener("click", () => { collapseAll(state.bm42); renderBm42(); });
+  $("#expand-all-btn-3").addEventListener("click", () => {
+    const { topo, supply } = bm43Tree();
+    expandAll(topo, state.bm43);
+    expandAll(supply, state.bm43);
+    renderBm43();
+  });
+  $("#collapse-all-btn-3").addEventListener("click", () => { collapseAll(state.bm43); renderBm43(); });
+
+  window.addEventListener("resize", () => {
+    if (state.activeTab === "bm4-2") {
+      const sel = getSelected(bm42Tree(), state.bm42);
+      drawChart($("#bounds-chart"), sel?.series);
+    } else if (state.activeTab === "bm4-3") {
+      const { topo, supply } = bm43Tree();
+      const all = [...flatTree(topo), ...flatTree(supply)];
+      const sel = all.find((n) => n.id === state.bm43.selectedId);
+      drawChart($("#bounds-chart-3"), sel?.series);
+    }
+  });
+
+  const data = await fetchJson("/api/time-scales");
+  state.timeScales = data.items || [];
+  if (!state.timeScales.some((s) => s.key === state.timeScale)) state.timeScale = state.timeScales[0]?.key || "fast";
+
+  switchTab();
+}
+
+init().catch((err) => showToast(err.message));

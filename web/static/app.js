@@ -56,12 +56,12 @@ async function fetchJson(url, options) {
 /* ─── Drawing (reused for BM4-2 and BM4-3) ─── */
 
 function drawChart(canvas, series) {
-  const wrap = canvas.parentElement;
-  const rect = wrap ? wrap.getBoundingClientRect() : canvas.getBoundingClientRect();
-  if (rect.width < 1 || rect.height < 1) return;
+  const cssW = canvas.clientWidth;
+  const cssH = canvas.clientHeight;
+  if (cssW < 1 || cssH < 1) return;
   const dpr = window.devicePixelRatio || 1;
-  canvas.width = Math.floor(rect.width * dpr);
-  canvas.height = Math.floor(rect.height * dpr);
+  canvas.width = Math.floor(cssW * dpr);
+  canvas.height = Math.floor(cssH * dpr);
   const ctx = canvas.getContext("2d");
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   const width = canvas.width / dpr;

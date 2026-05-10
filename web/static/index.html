@@ -14,13 +14,14 @@
           <h1>可调节潜力评估</h1>
         </div>
         <div class="actions">
+          <div id="module-tabs" class="segmented" aria-label="算法层级"></div>
           <div id="scale-tabs" class="segmented" aria-label="时间尺度"></div>
           <button id="run-btn" class="primary-btn" type="button">运行算法</button>
         </div>
       </header>
 
       <main>
-        <section class="status-band">
+        <section class="status-band" id="status-band">
           <div>
             <span class="muted">当前尺度</span>
             <strong id="scale-title">-</strong>
@@ -39,64 +40,150 @@
           </div>
         </section>
 
-        <section class="workspace">
-          <aside class="sidebar">
-            <div class="section-title tree-title">
-              <span>拓扑层级</span>
-              <span class="tree-actions">
-                <button id="expand-all-btn" type="button">全部展开</button>
-                <button id="collapse-all-btn" type="button">全部折叠</button>
-              </span>
-            </div>
-            <div id="topology-tree" class="topology-tree"></div>
-            <div class="section-title compact">当前对象</div>
-            <div id="object-summary" class="object-summary"></div>
-          </aside>
+        <!-- BM4-1 参数辨识 -->
+        <section id="page-bm4-1" class="page-content" style="display:none">
+          <div class="bm41-toolbar">
+            <div id="bm41-view-tabs" class="segmented" aria-label="视图切换"></div>
+          </div>
+          <div id="bm41-cards" class="bm41-cards"></div>
+          <div id="bm41-panels" class="bm41-panels"></div>
+        </section>
 
-          <section class="panel">
-            <div class="panel-head">
-              <div>
-                <h2 id="chart-title">-</h2>
-                <p id="chart-subtitle">-</p>
+        <!-- BM4-2 单体能力 -->
+        <section id="page-bm4-2" class="page-content" style="display:none">
+          <section class="workspace">
+            <aside class="sidebar">
+              <div class="section-title tree-title">
+                <span>资源列表</span>
+                <span class="tree-actions">
+                  <button id="expand-all-btn" type="button">全部展开</button>
+                  <button id="collapse-all-btn" type="button">全部折叠</button>
+                </span>
               </div>
-              <div class="legend">
-                <span><i class="line up"></i>pUp</span>
-                <span><i class="line down"></i>pDown</span>
-                <span id="baseline-legend"><i class="line base"></i>基准负荷</span>
-              </div>
-            </div>
-            <section class="kpi-grid object-kpi-grid" id="object-kpi-grid"></section>
-            <div class="chart-wrap">
-              <canvas id="bounds-chart" width="960" height="420"></canvas>
-            </div>
-            <div class="detail-grid">
-              <div>
-                <div class="section-title">能量边界</div>
-                <div id="energy-box" class="metric-pair"></div>
-              </div>
-              <div>
-                <div class="section-title">下级构成</div>
-                <div id="children-list" class="children-list"></div>
-              </div>
-            </div>
-            <div class="detail-grid table-section">
-              <div class="table-panel">
-                <div class="section-title">时序明细</div>
-                <div class="table-wrap">
-                  <table>
-                    <thead>
-                      <tr>
-                        <th>时段</th>
-                        <th>pDown/kW</th>
-                        <th>pUp/kW</th>
-                        <th>基准/kW</th>
-                      </tr>
-                    </thead>
-                    <tbody id="detail-body"></tbody>
-                  </table>
+              <div id="topology-tree" class="topology-tree"></div>
+              <div class="section-title compact">当前对象</div>
+              <div id="object-summary" class="object-summary"></div>
+            </aside>
+
+            <section class="panel">
+              <div class="panel-head">
+                <div>
+                  <h2 id="chart-title">-</h2>
+                  <p id="chart-subtitle">-</p>
+                </div>
+                <div class="legend">
+                  <span><i class="line up"></i>功率上限</span>
+                  <span><i class="line down"></i>功率下限</span>
+                  <span id="baseline-legend"><i class="line base"></i>基准负荷</span>
                 </div>
               </div>
+              <section class="kpi-grid object-kpi-grid" id="object-kpi-grid"></section>
+              <div class="chart-wrap">
+                <canvas id="bounds-chart" width="960" height="420"></canvas>
+              </div>
+              <div class="detail-grid">
+                <div>
+                  <div class="section-title">能量边界</div>
+                  <div id="energy-box" class="metric-pair"></div>
+                </div>
+                <div>
+                  <div class="section-title">下级构成</div>
+                  <div id="children-list" class="children-list"></div>
+                </div>
+              </div>
+              <div class="detail-grid table-section">
+                <div class="table-panel">
+                  <div class="section-title">时序明细</div>
+                  <div class="table-wrap">
+                    <table>
+                      <thead>
+                        <tr>
+                          <th>时段</th>
+                          <th>功率下限/kW</th>
+                          <th>功率上限/kW</th>
+                          <th>基准/kW</th>
+                        </tr>
+                      </thead>
+                      <tbody id="detail-body"></tbody>
+                    </table>
+                  </div>
+                </div>
+              </div>
+            </section>
+          </section>
+
+          <div class="blackbox-section">
+            <div class="blackbox-header">
+              <h2>黑箱用户能力估计</h2>
+              <p class="muted">基于电表历史功率曲线的分位数包络估计</p>
             </div>
+            <div id="blackbox-cards" class="blackbox-cards"></div>
+          </div>
+        </section>
+
+        <!-- BM4-3 聚合分析 -->
+        <section id="page-bm4-3" class="page-content" style="display:none">
+          <section class="workspace">
+            <aside class="sidebar">
+              <div class="section-title tree-title">
+                <span>拓扑层级</span>
+                <span class="tree-actions">
+                  <button id="expand-all-btn-3" type="button">全部展开</button>
+                  <button id="collapse-all-btn-3" type="button">全部折叠</button>
+                </span>
+              </div>
+              <div id="topology-tree-3" class="topology-tree"></div>
+              <div class="supply-area-divider"></div>
+              <div id="supply-area-tree" class="topology-tree"></div>
+              <div class="section-title compact">当前对象</div>
+              <div id="object-summary-3" class="object-summary"></div>
+            </aside>
+
+            <section class="panel">
+              <div class="panel-head">
+                <div>
+                  <h2 id="chart-title-3">-</h2>
+                  <p id="chart-subtitle-3">-</p>
+                </div>
+                <div class="legend">
+                  <span><i class="line up"></i>功率上限</span>
+                  <span><i class="line down"></i>功率下限</span>
+                  <span id="baseline-legend-3"><i class="line base"></i>基准负荷</span>
+                </div>
+              </div>
+              <section class="kpi-grid object-kpi-grid" id="object-kpi-grid-3"></section>
+              <div class="chart-wrap">
+                <canvas id="bounds-chart-3" width="960" height="420"></canvas>
+              </div>
+              <div class="detail-grid">
+                <div>
+                  <div class="section-title">能量边界</div>
+                  <div id="energy-box-3" class="metric-pair"></div>
+                </div>
+                <div>
+                  <div class="section-title">下级构成</div>
+                  <div id="children-list-3" class="children-list"></div>
+                </div>
+              </div>
+              <div class="detail-grid table-section">
+                <div class="table-panel">
+                  <div class="section-title">时序明细</div>
+                  <div class="table-wrap">
+                    <table>
+                      <thead>
+                        <tr>
+                          <th>时段</th>
+                          <th>功率下限/kW</th>
+                          <th>功率上限/kW</th>
+                          <th>基准/kW</th>
+                        </tr>
+                      </thead>
+                      <tbody id="detail-body-3"></tbody>
+                    </table>
+                  </div>
+                </div>
+              </div>
+            </section>
           </section>
         </section>
       </main>

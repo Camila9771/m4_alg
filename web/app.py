@@ -274,66 +274,6 @@ def load_optional_series(path: Path, result_key: str, level: str, fallback_resou
     return normalize_series(read_json(path), result_key, level, path, fallback_resource_type)
 
 
-def aggregate_kpis(series: list[dict[str, Any]]) -> dict[str, Any]:
-    if not series:
-        return {"count": 0, "maxPUp": None, "minPDown": None, "totalEUp": None, "totalEDown": None}
-    max_values = [item["stats"]["maxPUp"] for item in series if item["stats"]["maxPUp"] is not None]
-    min_values = [item["stats"]["minPDown"] for item in series if item["stats"]["minPDown"] is not None]
-    e_up = [item["stats"]["eUp"] for item in series if item["stats"]["eUp"] is not None]
-    e_down = [item["stats"]["eDown"] for item in series if item["stats"]["eDown"] is not None]
-    return {
-        "count": len(series),
-        "maxPUp": round(max(max_values), 6) if max_values else None,
-        "minPDown": round(min(min_values), 6) if min_values else None,
-        "totalEUp": round(sum(e_up), 6) if e_up else None,
-        "totalEDown": round(sum(e_down), 6) if e_down else None,
-    }
-
-
-def load_result_payload(time_scale: str) -> dict[str, Any]:
-    validate_time_scale(time_scale)
-    scale_dir = OUTPUT_DIR / time_scale
-    if not scale_dir.exists():
-        raise HTTPException(status_code=404, detail=f"尚未生成 {time_scale} 时间尺度结果，请先运行算法")
-
-    summary_path = scale_dir / "module4_summary.json"
-    summary = read_json(summary_path) if summary_path.exists() else {"timeScale": TIME_SCALES[time_scale]}
-    single = load_single_resource_results(scale_dir)
-    transformer = load_transformer_results(scale_dir)
-    feeder = load_optional_series(
-        scale_dir / "BM4-3-feeder_heterogeneous" / "feeder_aggregation_result.json",
-        "mixResults",
-        "feeder",
-        "mix",
-    )
-    substation = load_optional_series(
-        scale_dir / "BM4-3-substation_powerflow" / "substation_powerflow_result.json",
-        "aggregationResults",
-        "substation",
-        "powerflow_aggregation",
-    )
-
-    return {
-        "timeScale": summary.get("timeScale") or TIME_SCALES[time_scale],
-        "businessCaliber": summary.get("businessCaliber") or {},
-        "resourceMapping": summary.get("resourceMapping") or RESOURCE_LABELS,
-        "summarySource": rel(summary_path) if summary_path.exists() else None,
-        "updatedAt": datetime.now().isoformat(timespec="seconds"),
-        "kpis": {
-            "single": aggregate_kpis(single),
-            "transformer": aggregate_kpis(transformer),
-            "feeder": feeder["stats"] if feeder else None,
-            "substation": substation["stats"] if substation else None,
-        },
-        "results": {
-            "single": single,
-            "transformer": transformer,
-            "feeder": feeder,
-            "substation": substation,
-        },
-    }
-
-
 def run_algorithm_sync(time_scale: str) -> dict[str, Any]:
     validate_time_scale(time_scale)
     if not ALGORITHM_DIR.exists():
@@ -357,7 +297,7 @@ def run_algorithm_sync(time_scale: str) -> dict[str, Any]:
         if process.returncode != 0:
             detail = (process.stderr or process.stdout or "算法执行失败").strip()
             raise HTTPException(status_code=500, detail=detail[-2000:])
-        return load_result_payload(time_scale)
+        return {"status": "ok", "timeScale": time_scale}
 
 
 @app.get("/")
@@ -426,11 +366,6 @@ def time_scales() -> dict[str, Any]:
         result_dir = OUTPUT_DIR / item["key"]
         scales.append({**item, "available": result_dir.exists()})
     return {"items": scales}
-
-
-@app.get("/api/results/{time_scale}")
-def results(time_scale: str) -> dict[str, Any]:
-    return load_result_payload(time_scale)
 
 
 @app.post("/api/run")

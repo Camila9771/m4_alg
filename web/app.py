@@ -19,6 +19,7 @@ from pydantic import BaseModel, Field
 ROOT = Path(__file__).resolve().parents[1]
 ALGORITHM_DIR = ROOT / "bm4"
 OUTPUT_DIR = ALGORITHM_DIR / "BM4Output"
+PARAM_ID_OUTPUT_DIR = ALGORITHM_DIR / "ParamIdentificationOutput"
 STATIC_DIR = Path(__file__).resolve().parent / "static"
 
 TIME_SCALES: dict[str, dict[str, Any]] = {
@@ -72,9 +73,17 @@ RESOURCE_LABELS = {
 
 RESULT_DESCRIPTIONS = {
     "single": "BM4-2 单体资源能力可行域",
+    "blackBoxUser": "BM4-2 黑箱用户能力估计",
     "transformer": "BM4-3 台区级同类聚合能力",
-    "feeder": "BM4-3 馈线级异类聚合能力",
+    "nodeHeterogeneous": "BM4-3 节点级异类聚合能力",
+    "supplyArea": "BM4-3 供电区级异类聚合能力",
     "substation": "BM4-3 变电站级拓扑/潮流约束能力",
+}
+
+NODE_RESOURCE_MAPPING: dict[str, list[str]] = {
+    "node_7": ["TCL"],
+    "node_8": ["EV"],
+    "node_9": ["ES", "PV", "RL"],
 }
 
 run_lock = threading.Lock()
@@ -325,6 +334,16 @@ def index() -> FileResponse:
 @app.get("/api/health")
 def health() -> dict[str, Any]:
     return {"status": "ok", "algorithmDir": rel(ALGORITHM_DIR), "algorithmPython": os.environ.get("BM4_PYTHON", sys.executable)}
+
+
+@app.get("/api/bm4-1/params")
+def bm4_1_params() -> dict[str, Any]:
+    core_params_path = PARAM_ID_OUTPUT_DIR / "identified_core_params.json"
+    if not core_params_path.exists():
+        raise HTTPException(status_code=404, detail="尚未生成参数辨识结果，请先运行算法")
+    data = read_json(core_params_path)
+    data["nodeResourceMapping"] = NODE_RESOURCE_MAPPING
+    return data
 
 
 @app.get("/api/time-scales")

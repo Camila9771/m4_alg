@@ -13,6 +13,7 @@ const topologyLabels = {
   substation: "变电站",
   nodeHeterogeneous: "节点",
   transformer: "同类聚合",
+  resourceGroup: "资源分类",
   single: "单体资源",
   supplyArea: "供电区",
   blackBoxUser: "黑箱用户",
@@ -373,7 +374,7 @@ function bm42Tree() {
 
   return RESOURCE_ORDER.filter((t) => groups[t]).map((type) => ({
     id: `resource:${type}`,
-    kind: "transformer",
+    kind: "resourceGroup",
     title: `${(groups[type][0] || {}).resourceLabel || type}`,
     series: null,
     children: groups[type].map((s) => ({

@@ -19,6 +19,18 @@ const topologyLabels = {
   blackBoxUser: "黑箱用户",
 };
 
+const displayNames = {
+  node_7: "节点7",
+  node_8: "节点8",
+  node_9: "节点9",
+  transformer_1_TCL: "节点7温控资源",
+  transformer_1_EV: "节点8充换电资源",
+  transformer_1_ES: "节点9储能资源",
+  transformer_1_PV: "节点9光伏资源",
+  transformer_1_RL: "节点9可调节负荷资源",
+  supply_area_1: "供电区1",
+};
+
 const colors = {
   up: "#2563a8",
   down: "#c2413a",
@@ -30,6 +42,10 @@ const colors = {
 };
 
 const $ = (sel) => document.querySelector(sel);
+
+function displayName(value) {
+  return displayNames[value] || value;
+}
 
 function formatNumber(value, digits = 2) {
   if (value === null || value === undefined || Number.isNaN(Number(value))) return "-";
@@ -283,8 +299,8 @@ function sortByResource(items) {
 function renderModuleTabs() {
   const tabs = [
     { key: "bm4-1", label: "BM4-1 参数辨识" },
-    { key: "bm4-2", label: "BM4-2 单体能力" },
-    { key: "bm4-3", label: "BM4-3 聚合分析" },
+    { key: "bm4-2", label: "BM4-2 单体调节能力" },
+    { key: "bm4-3", label: "BM4-3 需求侧资源动态聚合" },
   ];
   const wrap = $("#module-tabs");
   wrap.innerHTML = "";
@@ -476,7 +492,7 @@ function renderBm41ByNode() {
   });
 }
 
-/* ─── BM4-2 单体能力 ─── */
+/* ─── BM4-2 单体调节能力 ─── */
 
 function bm42Tree() {
   const data = state.bm42.data;
@@ -619,7 +635,7 @@ function renderPanel(prefix, series) {
 
 function renderBm42() {
   if (!state.bm42.data) {
-    showPageEmpty("page-bm4-2", "尚未生成单体能力数据");
+    showPageEmpty("page-bm4-2", "尚未生成单体调节能力数据");
     return;
   }
   hidePageEmpty("page-bm4-2");
@@ -652,7 +668,7 @@ function renderBm42() {
   renderPanel("", selected?.series);
 }
 
-/* ─── BM4-3 聚合分析 ─── */
+/* ─── BM4-3 需求侧资源动态聚合 ─── */
 
 function bm43Tree() {
   const data = state.bm43.data;
@@ -663,7 +679,8 @@ function bm43Tree() {
   const substation = data.substation;
 
   const nodeNodes = Object.entries(mapping).map(([nodeName, types]) => {
-    const nodeData = nodeSeries.find((n) => n.title === nodeName || n.id.includes(nodeName.replace("node_", "node_")));
+    const nodeDisplayName = displayName(nodeName);
+    const nodeData = nodeSeries.find((n) => n.title === nodeDisplayName || n.title === nodeName || n.id.includes(nodeName.replace("node_", "node_")));
     const children = types
       .map((type) => transformerSeries.find((t) => t.resourceType === type))
       .filter(Boolean)
@@ -677,7 +694,7 @@ function bm43Tree() {
     return {
       id: `node:${nodeName}`,
       kind: "nodeHeterogeneous",
-      title: `${nodeName} [${types.join(",")}]`,
+      title: `${nodeDisplayName} [${types.join(",")}]`,
       series: nodeData || null,
       children,
     };
@@ -707,7 +724,7 @@ function bm43Tree() {
 
 function renderBm43() {
   if (!state.bm43.data) {
-    showPageEmpty("page-bm4-3", "尚未生成聚合分析数据");
+    showPageEmpty("page-bm4-3", "尚未生成需求侧资源动态聚合数据");
     return;
   }
   hidePageEmpty("page-bm4-3");

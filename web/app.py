@@ -66,9 +66,21 @@ RESOURCE_LABELS = {
     "EV": "充换电",
     "TCL": "温控负荷",
     "PV": "分布式光伏",
-    "RL": "可中断负荷",
+    "RL": "可调节负荷",
     "MIX": "异类聚合",
     "POWERFLOW_AGGREGATION": "潮流约束聚合",
+}
+
+DISPLAY_NAMES = {
+    "node_7": "节点7",
+    "node_8": "节点8",
+    "node_9": "节点9",
+    "transformer_1_TCL": "节点7温控资源",
+    "transformer_1_EV": "节点8充换电资源",
+    "transformer_1_ES": "节点9储能资源",
+    "transformer_1_PV": "节点9光伏资源",
+    "transformer_1_RL": "节点9可调节负荷资源",
+    "supply_area_1": "供电区1",
 }
 
 RESULT_DESCRIPTIONS = {
@@ -105,6 +117,11 @@ def read_json(path: Path) -> dict[str, Any]:
 
 def rel(path: Path) -> str:
     return str(path.relative_to(ROOT)).replace("\\", "/")
+
+
+def display_name(value: Any) -> str:
+    text = str(value or "")
+    return DISPLAY_NAMES.get(text, text)
 
 
 def validate_time_scale(time_scale: str) -> str:
@@ -198,7 +215,7 @@ def normalize_series(
     if level == "substation" and data.get("pwscId"):
         title = f"变电站 {data['pwscId']}"
     else:
-        title = data.get("location") or source.stem
+        title = display_name(data.get("location") or source.stem)
 
     return {
         "id": source.stem,

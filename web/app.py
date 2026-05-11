@@ -93,7 +93,7 @@ app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 
 
 class RunRequest(BaseModel):
-    time_scale: str = Field(default="fast", alias="timeScale")
+    time_scale: str = Field(default="all", alias="timeScale")
 
 
 def read_json(path: Path) -> dict[str, Any]:
@@ -275,7 +275,8 @@ def load_optional_series(path: Path, result_key: str, level: str, fallback_resou
 
 
 def run_algorithm_sync(time_scale: str) -> dict[str, Any]:
-    validate_time_scale(time_scale)
+    if time_scale != "all":
+        validate_time_scale(time_scale)
     if not ALGORITHM_DIR.exists():
         raise HTTPException(status_code=500, detail=f"算法目录不存在: {ALGORITHM_DIR}")
     with run_lock:
@@ -290,7 +291,7 @@ def run_algorithm_sync(time_scale: str) -> dict[str, Any]:
             cwd=ALGORITHM_DIR,
             capture_output=True,
             text=True,
-            timeout=240,
+            timeout=600,
             check=False,
             env=env,
         )
@@ -370,4 +371,7 @@ def time_scales() -> dict[str, Any]:
 
 @app.post("/api/run")
 async def run_algorithm(request: RunRequest) -> dict[str, Any]:
-    return await asyncio.to_thread(run_algorithm_sync, validate_time_scale(request.time_scale))
+    ts = request.time_scale
+    if ts != "all":
+        validate_time_scale(ts)
+    return await asyncio.to_thread(run_algorithm_sync, ts)

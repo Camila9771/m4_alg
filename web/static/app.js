@@ -57,6 +57,8 @@ async function fetchJson(url, options) {
 /* ─── Drawing (reused for BM4-2 and BM4-3) ─── */
 
 function drawChart(canvas, series) {
+  canvas._chartSeries = series;
+  canvas._chartMeta = null;
   const cssW = canvas.clientWidth;
   const cssH = canvas.clientHeight;
   if (cssW < 1 || cssH < 1) return;
@@ -138,6 +140,9 @@ function drawChart(canvas, series) {
   ctx.lineTo(margin.left, margin.top + plotH);
   ctx.lineTo(margin.left + plotW, margin.top + plotH);
   ctx.stroke();
+
+  canvas._chartMeta = { margin, plotW, plotH, min, max, dpr };
+  canvas._chartImage = ctx.getImageData(0, 0, canvas.width, canvas.height);
 }
 
 function drawLine(ctx, points, key, x, y, color, dashed) {
@@ -153,6 +158,84 @@ function drawLine(ctx, points, key, x, y, color, dashed) {
   });
   ctx.stroke();
   ctx.restore();
+}
+
+/* ─── Chart tooltip interaction ─── */
+
+function initChartTooltip(canvas) {
+  const tooltip = $("#chart-tooltip");
+
+  canvas.addEventListener("mousemove", (e) => {
+    const meta = canvas._chartMeta;
+    const series = canvas._chartSeries;
+    if (!meta || !series?.points?.length) { tooltip.style.display = "none"; return; }
+
+    const rect = canvas.getBoundingClientRect();
+    const cssX = e.clientX - rect.left;
+    const { margin, plotW, plotH, min, max, dpr } = meta;
+    const count = series.points.length;
+
+    const plotX = cssX - margin.left;
+    if (plotX < -10 || plotX > plotW + 10) { tooltip.style.display = "none"; return; }
+
+    const nearIdx = Math.max(0, Math.min(count - 1, Math.round((plotX / plotW) * (count - 1))));
+    const pointCssX = margin.left + (plotW * nearIdx) / Math.max(1, count - 1);
+    const yFn = (v) => margin.top + ((max - v) / (max - min)) * plotH;
+
+    const ctx = canvas.getContext("2d");
+    if (canvas._chartImage) ctx.putImageData(canvas._chartImage, 0, 0);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+    ctx.save();
+    ctx.strokeStyle = "#94a3b8";
+    ctx.lineWidth = 1;
+    ctx.setLineDash([4, 3]);
+    ctx.beginPath();
+    ctx.moveTo(pointCssX, margin.top);
+    ctx.lineTo(pointCssX, margin.top + plotH);
+    ctx.stroke();
+    ctx.restore();
+
+    const p = series.points[nearIdx];
+    [[p.pUp, colors.up], [p.pDown, colors.down], [p.baseline, colors.base]].forEach(([val, color]) => {
+      if (val === null || val === undefined) return;
+      ctx.beginPath();
+      ctx.arc(pointCssX, yFn(val), 4, 0, Math.PI * 2);
+      ctx.fillStyle = color;
+      ctx.fill();
+      ctx.strokeStyle = "#fff";
+      ctx.lineWidth = 2;
+      ctx.stroke();
+    });
+
+    let html = `<div class="tooltip-label">${p.label}</div>`;
+    if (p.pUp !== null && p.pUp !== undefined)
+      html += `<div class="tooltip-row"><span class="tooltip-dot" style="background:${colors.up}"></span>功率上限: ${formatNumber(p.pUp, 3)} kW</div>`;
+    if (p.pDown !== null && p.pDown !== undefined)
+      html += `<div class="tooltip-row"><span class="tooltip-dot" style="background:${colors.down}"></span>功率下限: ${formatNumber(p.pDown, 3)} kW</div>`;
+    if (p.baseline !== null && p.baseline !== undefined)
+      html += `<div class="tooltip-row"><span class="tooltip-dot" style="background:${colors.base}"></span>基准负荷: ${formatNumber(p.baseline, 3)} kW</div>`;
+    tooltip.innerHTML = html;
+    tooltip.style.display = "block";
+
+    const tw = tooltip.offsetWidth;
+    const th = tooltip.offsetHeight;
+    let left = e.clientX + 12;
+    let top = e.clientY - th / 2;
+    if (left + tw > window.innerWidth - 8) left = e.clientX - tw - 12;
+    if (top < 8) top = 8;
+    if (top + th > window.innerHeight - 8) top = window.innerHeight - th - 8;
+    tooltip.style.left = left + "px";
+    tooltip.style.top = top + "px";
+  });
+
+  canvas.addEventListener("mouseleave", () => {
+    tooltip.style.display = "none";
+    if (canvas._chartImage && canvas._chartMeta) {
+      const ctx = canvas.getContext("2d");
+      ctx.putImageData(canvas._chartImage, 0, 0);
+    }
+  });
 }
 
 /* ─── Shared helpers ─── */
@@ -217,7 +300,6 @@ function switchTab() {
 
   const hideForBm41 = state.activeTab === "bm4-1";
   $("#scale-tabs").style.display = hideForBm41 ? "none" : "";
-  $("#run-btn").style.display = hideForBm41 ? "none" : "";
   $("#status-band").style.display = hideForBm41 ? "none" : "";
 
   loadCurrentTabData();
@@ -235,25 +317,33 @@ async function loadCurrentTabData() {
       state.bm43.data = await fetchJson(`/api/bm4-3/${state.timeScale}`);
       renderBm43();
     }
-    renderScaleTabs();
-    renderStatusBand();
-  } catch (err) {
-    showToast(err.message);
-    renderScaleTabs();
+  } catch {
+    if (state.activeTab === "bm4-1") state.bm41.data = null;
+    else if (state.activeTab === "bm4-2") state.bm42.data = null;
+    else state.bm43.data = null;
+    if (state.activeTab === "bm4-1") renderBm41();
+    else if (state.activeTab === "bm4-2") renderBm42();
+    else renderBm43();
   }
+  renderScaleTabs();
+  renderStatusBand();
 }
 
 function renderStatusBand() {
   const scale = currentScaleMeta();
   $("#scale-title").textContent = `${scale.name || "-"} · ${scale.key || state.timeScale}`;
   $("#scale-horizon").textContent = `${scale.horizon || "-"} · ${scale.step || "-"} · dim ${scale.dim || "-"}`;
-  $("#current-path").textContent = "-";
-  $("#summary-source").textContent = "-";
 }
 
 /* ─── BM4-1 参数辨识 ─── */
 
 function renderBm41() {
+  if (!state.bm41.data) {
+    $("#bm41-view-tabs").innerHTML = "";
+    $("#bm41-cards").innerHTML = "";
+    $("#bm41-panels").innerHTML = '<div class="empty-state"><p>尚未生成参数辨识结果</p><p class="empty-state-hint">请点击右上角「运行算法」按钮</p></div>';
+    return;
+  }
   renderBm41ViewTabs();
   if (state.bm41.view === "resource") renderBm41ByResource();
   else renderBm41ByNode();
@@ -502,6 +592,18 @@ function renderPanel(prefix, series) {
 }
 
 function renderBm42() {
+  if (!state.bm42.data) {
+    renderTreeNodes($("#topology-tree"), [], state.bm42, renderBm42);
+    $("#blackbox-divider").style.display = "none";
+    $("#blackbox-tree").innerHTML = "";
+    $("#object-summary").innerHTML = '<div class="muted">暂无对象</div>';
+    $("#children-list").innerHTML = "";
+    renderPanel("", null);
+    $("#chart-title").textContent = "尚未生成数据";
+    $("#chart-subtitle").textContent = "请点击右上角「运行算法」按钮生成全部时间尺度数据";
+    return;
+  }
+
   const { resources, blackBox } = bm42Tree();
   const allNodes = [...flatTree(resources), ...flatTree(blackBox)];
 
@@ -584,6 +686,17 @@ function bm43Tree() {
 }
 
 function renderBm43() {
+  if (!state.bm43.data) {
+    renderTreeNodes($("#topology-tree-3"), [], state.bm43, renderBm43);
+    renderTreeNodes($("#supply-area-tree"), [], state.bm43, renderBm43);
+    $("#object-summary-3").innerHTML = '<div class="muted">暂无对象</div>';
+    $("#children-list-3").innerHTML = "";
+    renderPanel("-3", null);
+    $("#chart-title-3").textContent = "尚未生成数据";
+    $("#chart-subtitle-3").textContent = "请点击右上角「运行算法」按钮生成全部时间尺度数据";
+    return;
+  }
+
   const { topo, supply } = bm43Tree();
   const allNodes = [...flatTree(topo), ...flatTree(supply)];
 
@@ -624,16 +737,16 @@ function renderBm43() {
 async function runAlgorithm() {
   const btn = $("#run-btn");
   btn.disabled = true;
-  btn.textContent = "运行中";
+  btn.textContent = "运行中（全部尺度）...";
   try {
     await fetchJson("/api/run", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ timeScale: state.timeScale }),
+      body: JSON.stringify({ timeScale: "all" }),
     });
     state.bm41.data = null;
     await loadCurrentTabData();
-    showToast("算法运行完成");
+    showToast("算法运行完成（全部时间尺度）");
   } catch (err) {
     showToast(err.message);
   } finally {
@@ -656,6 +769,9 @@ function collapseAll(stateObj) {
 
 async function init() {
   $("#run-btn").addEventListener("click", runAlgorithm);
+
+  initChartTooltip($("#bounds-chart"));
+  initChartTooltip($("#bounds-chart-3"));
 
   $("#expand-all-btn").addEventListener("click", () => { const { resources } = bm42Tree(); expandAll(resources, state.bm42); renderBm42(); });
   $("#collapse-all-btn").addEventListener("click", () => { collapseAll(state.bm42); renderBm42(); });

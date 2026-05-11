@@ -428,6 +428,13 @@ function buildTreeNode(node, depth, stateObj, onRender) {
     <span class="tree-meta">${metaParts.join(" · ")}</span>
   `;
   btn.addEventListener("click", (e) => {
+    if (hasChildren && !node.series) {
+      isExpanded ? stateObj.expandedIds.delete(node.id) : stateObj.expandedIds.add(node.id);
+      const firstLeaf = flatTree(node.children).find((c) => c.series);
+      if (firstLeaf) stateObj.selectedId = firstLeaf.id;
+      onRender();
+      return;
+    }
     if (e.target.closest(".tree-toggle") && hasChildren) {
       isExpanded ? stateObj.expandedIds.delete(node.id) : stateObj.expandedIds.add(node.id);
       onRender();

@@ -17,6 +17,11 @@ env/
 
 *.rar
 
+# 算法生成的输出目录（运行 BM4Pipeline.py 后产生）
 BM4Output/
+ParamIdentificationOutput/
+HomoAggOutput/
+HeterAggOutput/
+PFoutput/
 
 .superpowers/

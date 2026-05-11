@@ -1,5 +1,5 @@
 const state = {
-  activeTab: "bm4-3",
+  activeTab: "bm4-1",
   timeScales: [],
   timeScale: "fast",
   bm41: { data: null, view: "resource" },
@@ -238,6 +238,33 @@ function initChartTooltip(canvas) {
   });
 }
 
+/* ─── Empty state helpers ─── */
+
+function showPageEmpty(pageId, message) {
+  const page = document.getElementById(pageId);
+  let el = page.querySelector(".page-empty-state");
+  if (!el) {
+    el = document.createElement("div");
+    el.className = "page-empty-state empty-state";
+    page.insertBefore(el, page.firstChild);
+  }
+  el.innerHTML = `
+    <p>${message}</p>
+    <p class="empty-state-hint">点击下方按钮运行算法，生成全部时间尺度数据</p>
+    <button class="primary-btn empty-state-btn" type="button">运行算法</button>
+  `;
+  el.querySelector("button").addEventListener("click", () => $("#run-btn").click());
+  el.style.display = "";
+  Array.from(page.children).forEach((c) => { if (c !== el) c.style.display = "none"; });
+}
+
+function hidePageEmpty(pageId) {
+  const page = document.getElementById(pageId);
+  const el = page.querySelector(".page-empty-state");
+  if (el) el.style.display = "none";
+  Array.from(page.children).forEach((c) => { if (!c.classList.contains("page-empty-state")) c.style.display = ""; });
+}
+
 /* ─── Shared helpers ─── */
 
 function currentScaleMeta() {
@@ -339,11 +366,10 @@ function renderStatusBand() {
 
 function renderBm41() {
   if (!state.bm41.data) {
-    $("#bm41-view-tabs").innerHTML = "";
-    $("#bm41-cards").innerHTML = "";
-    $("#bm41-panels").innerHTML = '<div class="empty-state"><p>尚未生成参数辨识结果</p><p class="empty-state-hint">请点击右上角「运行算法」按钮</p></div>';
+    showPageEmpty("page-bm4-1", "尚未生成参数辨识结果");
     return;
   }
+  hidePageEmpty("page-bm4-1");
   renderBm41ViewTabs();
   if (state.bm41.view === "resource") renderBm41ByResource();
   else renderBm41ByNode();
@@ -593,16 +619,10 @@ function renderPanel(prefix, series) {
 
 function renderBm42() {
   if (!state.bm42.data) {
-    renderTreeNodes($("#topology-tree"), [], state.bm42, renderBm42);
-    $("#blackbox-divider").style.display = "none";
-    $("#blackbox-tree").innerHTML = "";
-    $("#object-summary").innerHTML = '<div class="muted">暂无对象</div>';
-    $("#children-list").innerHTML = "";
-    renderPanel("", null);
-    $("#chart-title").textContent = "尚未生成数据";
-    $("#chart-subtitle").textContent = "请点击右上角「运行算法」按钮生成全部时间尺度数据";
+    showPageEmpty("page-bm4-2", "尚未生成单体能力数据");
     return;
   }
+  hidePageEmpty("page-bm4-2");
 
   const { resources, blackBox } = bm42Tree();
   const allNodes = [...flatTree(resources), ...flatTree(blackBox)];
@@ -687,15 +707,10 @@ function bm43Tree() {
 
 function renderBm43() {
   if (!state.bm43.data) {
-    renderTreeNodes($("#topology-tree-3"), [], state.bm43, renderBm43);
-    renderTreeNodes($("#supply-area-tree"), [], state.bm43, renderBm43);
-    $("#object-summary-3").innerHTML = '<div class="muted">暂无对象</div>';
-    $("#children-list-3").innerHTML = "";
-    renderPanel("-3", null);
-    $("#chart-title-3").textContent = "尚未生成数据";
-    $("#chart-subtitle-3").textContent = "请点击右上角「运行算法」按钮生成全部时间尺度数据";
+    showPageEmpty("page-bm4-3", "尚未生成聚合分析数据");
     return;
   }
+  hidePageEmpty("page-bm4-3");
 
   const { topo, supply } = bm43Tree();
   const allNodes = [...flatTree(topo), ...flatTree(supply)];
@@ -736,8 +751,17 @@ function renderBm43() {
 
 async function runAlgorithm() {
   const btn = $("#run-btn");
+  const overlay = $("#run-overlay");
+  const elapsedEl = $("#run-elapsed");
   btn.disabled = true;
-  btn.textContent = "运行中（全部尺度）...";
+  overlay.style.display = "";
+
+  const start = Date.now();
+  const timer = setInterval(() => {
+    elapsedEl.textContent = `已用时 ${Math.floor((Date.now() - start) / 1000)} 秒`;
+  }, 1000);
+  elapsedEl.textContent = "已用时 0 秒";
+
   try {
     await fetchJson("/api/run", {
       method: "POST",
@@ -748,10 +772,11 @@ async function runAlgorithm() {
     await loadCurrentTabData();
     showToast("算法运行完成（全部时间尺度）");
   } catch (err) {
-    showToast(err.message);
+    showToast("算法执行失败: " + err.message);
   } finally {
+    clearInterval(timer);
+    overlay.style.display = "none";
     btn.disabled = false;
-    btn.textContent = "运行算法";
   }
 }
 
@@ -797,11 +822,15 @@ async function init() {
     }
   });
 
-  const data = await fetchJson("/api/time-scales");
-  state.timeScales = data.items || [];
+  try {
+    const data = await fetchJson("/api/time-scales");
+    state.timeScales = data.items || [];
+  } catch {
+    state.timeScales = [];
+  }
   if (!state.timeScales.some((s) => s.key === state.timeScale)) state.timeScale = state.timeScales[0]?.key || "fast";
 
   switchTab();
 }
 
-init().catch((err) => showToast(err.message));
+init();

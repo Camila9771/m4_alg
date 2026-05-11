@@ -776,6 +776,26 @@ th {
   margin-top: 2px;
 }
 
+/* BM4-2 黑箱用户分隔 */
+
+.blackbox-user-divider {
+  margin: 12px 0;
+  border-top: 2px dashed var(--line);
+  position: relative;
+}
+
+.blackbox-user-divider::after {
+  content: "黑箱用户";
+  position: absolute;
+  top: -8px;
+  left: 8px;
+  padding: 0 6px;
+  background: var(--panel);
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: 700;
+}
+
 /* BM4-3 供电区分隔 */
 
 .supply-area-divider {

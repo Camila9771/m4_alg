@@ -364,7 +364,7 @@ function renderBm41ByNode() {
 
 function bm42Tree() {
   const data = state.bm42.data;
-  if (!data) return [];
+  if (!data) return { resources: [], blackBox: [] };
   const singles = sortByResource(data.single || []);
   const groups = {};
   singles.forEach((s) => {
@@ -372,7 +372,7 @@ function bm42Tree() {
     groups[s.resourceType].push(s);
   });
 
-  return RESOURCE_ORDER.filter((t) => groups[t]).map((type) => ({
+  const resources = RESOURCE_ORDER.filter((t) => groups[t]).map((type) => ({
     id: `resource:${type}`,
     kind: "resourceGroup",
     title: `${(groups[type][0] || {}).resourceLabel || type}`,
@@ -385,6 +385,16 @@ function bm42Tree() {
       children: [],
     })),
   }));
+
+  const blackBox = (data.blackBoxUsers || []).map((u) => ({
+    id: `bb:${u.id}`,
+    kind: "blackBoxUser",
+    title: u.title,
+    series: u,
+    children: [],
+  }));
+
+  return { resources, blackBox };
 }
 
 function flatTree(nodes) {
@@ -492,43 +502,32 @@ function renderPanel(prefix, series) {
 }
 
 function renderBm42() {
-  const tree = bm42Tree();
-  const selected = getSelected(tree, state.bm42);
+  const { resources, blackBox } = bm42Tree();
+  const allNodes = [...flatTree(resources), ...flatTree(blackBox)];
 
-  renderTreeNodes($("#topology-tree"), tree, state.bm42, renderBm42);
+  if (!state.bm42.selectedId || !allNodes.some((n) => n.id === state.bm42.selectedId)) {
+    state.bm42.selectedId = allNodes.find((n) => n.series)?.id || allNodes[0]?.id;
+  }
+  const selected = allNodes.find((n) => n.id === state.bm42.selectedId) || allNodes[0];
+
+  renderTreeNodes($("#topology-tree"), resources, state.bm42, renderBm42);
+
+  const bbDivider = $("#blackbox-divider");
+  const bbTree = $("#blackbox-tree");
+  if (blackBox.length) {
+    bbDivider.style.display = "";
+    renderTreeNodes(bbTree, blackBox, state.bm42, renderBm42);
+  } else {
+    bbDivider.style.display = "none";
+    bbTree.innerHTML = "";
+  }
+
   $("#object-summary").innerHTML = selected?.series
     ? `<strong>${selected.title}</strong><span>${topologyLabels[selected.kind] || ""} · ${selected.series.resourceLabel || ""}</span>`
     : '<div class="muted">暂无对象</div>';
   $("#children-list").innerHTML = "";
 
   renderPanel("", selected?.series);
-  renderBm42BlackBox();
-}
-
-function renderBm42BlackBox() {
-  const users = state.bm42.data?.blackBoxUsers || [];
-  const wrap = $("#blackbox-cards");
-  wrap.innerHTML = "";
-  users.forEach((u) => {
-    const stats = u.stats || {};
-    const card = document.createElement("div");
-    card.className = `blackbox-card ${state.bm42.selectedId === `bb:${u.id}` ? "active" : ""}`;
-    card.innerHTML = `
-      <div class="blackbox-card-title">${u.title}</div>
-      <div class="blackbox-card-stats">
-        <div class="blackbox-card-stat"><span>功率上限峰值</span><strong>${formatNumber(stats.maxPUp)} kW</strong></div>
-        <div class="blackbox-card-stat"><span>功率下限谷值</span><strong>${formatNumber(stats.minPDown)} kW</strong></div>
-        <div class="blackbox-card-stat"><span>总能量上限</span><strong>${formatNumber(stats.eUp, 3)} kWh</strong></div>
-        <div class="blackbox-card-stat"><span>总能量下限</span><strong>${formatNumber(stats.eDown, 3)} kWh</strong></div>
-      </div>
-    `;
-    card.addEventListener("click", () => {
-      state.bm42.selectedId = `bb:${u.id}`;
-      renderPanel("", u);
-      renderBm42BlackBox();
-    });
-    wrap.appendChild(card);
-  });
 }
 
 /* ─── BM4-3 聚合分析 ─── */
@@ -658,7 +657,7 @@ function collapseAll(stateObj) {
 async function init() {
   $("#run-btn").addEventListener("click", runAlgorithm);
 
-  $("#expand-all-btn").addEventListener("click", () => { expandAll(bm42Tree(), state.bm42); renderBm42(); });
+  $("#expand-all-btn").addEventListener("click", () => { const { resources } = bm42Tree(); expandAll(resources, state.bm42); renderBm42(); });
   $("#collapse-all-btn").addEventListener("click", () => { collapseAll(state.bm42); renderBm42(); });
   $("#expand-all-btn-3").addEventListener("click", () => {
     const { topo, supply } = bm43Tree();
@@ -670,7 +669,9 @@ async function init() {
 
   window.addEventListener("resize", () => {
     if (state.activeTab === "bm4-2") {
-      const sel = getSelected(bm42Tree(), state.bm42);
+      const { resources, blackBox } = bm42Tree();
+      const all = [...flatTree(resources), ...flatTree(blackBox)];
+      const sel = all.find((n) => n.id === state.bm42.selectedId);
       drawChart($("#bounds-chart"), sel?.series);
     } else if (state.activeTab === "bm4-3") {
       const { topo, supply } = bm43Tree();

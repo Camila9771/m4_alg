@@ -345,6 +345,7 @@ class PowerFlowAggregationOptimizer:
         # SOC形状约束相关
         self.soc_constraint_enabled = False
         self.epsilon = None
+        self.soc_absolute_tolerance = None
         self.A_soc = None
         self.LCDL = None
 
@@ -469,11 +470,17 @@ class PowerFlowAggregationOptimizer:
             self.p_baseline = np.sum(nodeData[:, :, 2] - nodeData[:, :, 4], axis=1).flatten()
             self.q_baseline = np.sum(nodeData[:, :, 3] - nodeData[:, :, 5], axis=1).flatten()
 
-    def add_soc_constraint(self, epsilon: float, A: np.ndarray = None, LCDL: np.ndarray = None):
+    def add_soc_constraint(
+            self,
+            epsilon: float,
+            A: np.ndarray = None,
+            LCDL: np.ndarray = None,
+            absolute_tolerance: float = 1e-5,
+    ):
         """
         添加SOC形状约束（功率曲线形状约束）
 
-        约束形式: ||A @ Pout|| <= epsilon * |e|
+        约束形式: ||A @ Pout|| <= epsilon * |e| + absolute_tolerance
         其中 A = I - ones * LCDL.T * deltaT
         这确保功率曲线 Pout 接近 e * LCDL 的形状
 
@@ -505,12 +512,14 @@ class PowerFlowAggregationOptimizer:
                 A[i] -= np.ones(dim) * self.LCDL[i] * deltaT
 
         self.epsilon = epsilon
+        self.soc_absolute_tolerance = absolute_tolerance
         self.A_soc = A
         self.soc_constraint_enabled = True
         self.soc_constraint_info = {
             "enabled": True,
             "epsilon": epsilon,
-            "rhs": "epsilon * abs(e)",
+            "rhs": "epsilon * abs(e) + absolute_tolerance",
+            "absolute_tolerance": absolute_tolerance,
             "lcdl": self.LCDL.tolist(),
         }
 
@@ -716,7 +725,7 @@ class PowerFlowAggregationOptimizer:
 
         return constraints
 
-    def optimize(self, direction: str = 'max'):
+    def optimize(self, direction: str = 'max', energy_sign: Optional[int] = None):
         """
         执行优化
 
@@ -751,12 +760,16 @@ class PowerFlowAggregationOptimizer:
 
         # 4. 添加SOC形状约束（如果启用）
         if self.soc_constraint_enabled:
-            # ||A @ Pout|| <= epsilon * |e|，支持PV等负功率场景
+            # ||A @ Pout|| <= epsilon * |e| + absolute_tolerance，支持PV等负功率场景
             # 这确保功率曲线接近 e * LCDL 的形状
-            e_abs = cp.Variable(1, nonneg=True)
-            constraints.append(e_abs >= e)
-            constraints.append(e_abs >= -e)
-            constraints.append(cp.SOC(self.epsilon * e_abs, self.A_soc @ P_adjust_expr))
+            if energy_sign == 1:
+                constraints.append(e >= 0)
+                constraints.append(cp.SOC(self.epsilon * e + self.soc_absolute_tolerance, self.A_soc @ P_adjust_expr))
+            elif energy_sign == -1:
+                constraints.append(e <= 0)
+                constraints.append(cp.SOC(self.epsilon * (-e) + self.soc_absolute_tolerance, self.A_soc @ P_adjust_expr))
+            else:
+                raise ValueError("energy_sign must be 1 or -1 when LCDL constraint is enabled")
             print(f"应用SOC形状约束")
 
         # 5. 定义目标函数
@@ -777,6 +790,16 @@ class PowerFlowAggregationOptimizer:
         print(f"求解时间: {toc - tic:.3f} 秒")
 
         # 7. 计算调节能力
+        if prob.status not in (cp.OPTIMAL, cp.OPTIMAL_INACCURATE) or Pout.value is None:
+            self.Pout = Pout
+            self.e = e
+            self.prob = prob
+            self.p_optimized = None
+            self.p_adjustable = None
+            self.e_adjustable = None
+            self.e_value = None
+            return None, None
+
         p_optimized = Pout.value
         p_adjustable = p_optimized - self.p_baseline
         e_adjustable = np.sum(p_adjustable) * self.deltaT
@@ -945,6 +968,41 @@ def _load_lcdl_for_soc(soc_config):
     return None
 
 
+def _optimize_powerflow_extreme(network_source, node_config, q_ratio, soc_config, direction):
+    """Solve both convex energy-sign branches required by the LCDL absolute value."""
+    optimizer = PowerFlowAggregationOptimizer(network_source, node_config, q_ratio=q_ratio)
+    soc_enabled = bool(soc_config and soc_config.get('flag', False))
+    if soc_enabled:
+        epsilon = soc_config.get('epsilon', 0.1)
+        optimizer.add_soc_constraint(
+            epsilon,
+            LCDL=_load_lcdl_for_soc(soc_config),
+            absolute_tolerance=soc_config.get('absolute_tolerance', 1e-5),
+        )
+
+    if soc_enabled:
+        energy_signs = (-1, 1) if direction == 'max' else (1, -1)
+    else:
+        energy_signs = (None,)
+
+    solutions = []
+    for energy_sign in energy_signs:
+        power, energy = optimizer.optimize(direction=direction, energy_sign=energy_sign)
+        if power is not None:
+            solutions.append((float(energy), energy_sign, power))
+
+    if not solutions:
+        raise ValueError(f"No feasible {direction} energy branch found")
+
+    selector = max if direction == 'max' else min
+    energy, energy_sign, power = selector(solutions, key=lambda item: item[0])
+    if energy_sign != energy_signs[-1]:
+        power, energy = optimizer.optimize(direction=direction, energy_sign=energy_sign)
+
+    print(f"Selected LCDL energy-sign branch: sign={energy_sign}, e={energy}")
+    return optimizer, power, energy
+
+
 def _resolve_node_resource_data(item, node_resource_results=None):
     if 'resource' in item:
         return load_node_resource_data(item['resource'])
@@ -978,7 +1036,6 @@ def run_powerflow_aggregation_data(config, network_data=None, node_resource_resu
     q_ratio = config.get('q_ratio', 0.1)
     resource_configs = config['node_resources']
     soc_config = config.get('soc_constraint', None)
-    soc_flag = soc_config.get('flag', False) if soc_config else False
 
     node_config = NodeResourceConfig()
     for item in resource_configs:
@@ -990,27 +1047,20 @@ def run_powerflow_aggregation_data(config, network_data=None, node_resource_resu
     if not node_config.get_all_buses():
         raise ValueError("No resources loaded")
 
-    optimizer = PowerFlowAggregationOptimizer(network_data, node_config, q_ratio=q_ratio)
-
-    if soc_flag:
-        epsilon = soc_config.get('epsilon', 0.1)
-        optimizer.add_soc_constraint(epsilon, LCDL=_load_lcdl_for_soc(soc_config))
-
     print("\n" + "=" * 50)
     print("求解功率上界（最大化）")
     print("=" * 50)
-    pUp, eUp = optimizer.optimize(direction='max')
+    optimizer, pUp, eUp = _optimize_powerflow_extreme(
+        network_data, node_config, q_ratio, soc_config, direction='max'
+    )
     p_baseline = optimizer.p_baseline
-
-    optimizer2 = PowerFlowAggregationOptimizer(network_data, node_config, q_ratio=q_ratio)
-    if soc_flag:
-        epsilon = soc_config.get('epsilon', 0.1)
-        optimizer2.add_soc_constraint(epsilon, LCDL=_load_lcdl_for_soc(soc_config))
 
     print("\n" + "=" * 50)
     print("求解功率下界（最小化）")
     print("=" * 50)
-    pDown, eDown = optimizer2.optimize(direction='min')
+    optimizer2, pDown, eDown = _optimize_powerflow_extreme(
+        network_data, node_config, q_ratio, soc_config, direction='min'
+    )
 
     node_resources = {
         bus: {
@@ -1050,7 +1100,6 @@ def main_with_config(config_file: str = None):
         q_ratio = config.get('q_ratio', 0.1)
         resource_configs = config['node_resources']
         soc_config = config.get('soc_constraint', None)
-        soc_flag = soc_config.get('flag', False) if soc_config else False
 
     else:
         print("配置文件不存在，使用默认配置")
@@ -1062,7 +1111,7 @@ def main_with_config(config_file: str = None):
             {"bus": 8, "resource_file": "HomoAggOutput/homogeneous_aggregation_result_ev.json"},
             {"bus": 9, "resource_file": "HeterAggOutput/HeterAggResult.json"}
         ]
-        soc_flag = None
+        soc_config = None
 
     # 创建节点资源配置
     node_config = NodeResourceConfig()
@@ -1085,27 +1134,13 @@ def main_with_config(config_file: str = None):
         print("错误: 没有成功加载任何资源")
         return
 
-    # 创建优化器
-    optimizer = PowerFlowAggregationOptimizer(network_file, node_config, q_ratio=q_ratio)
-
-    # 添加SOC形状约束（如果配置了）
-    if soc_flag:
-        epsilon = soc_config.get('epsilon', 0.1)
-        # 可以从配置中读取LCDL，或者使用默认值
-        lcdl_file = soc_config.get('lcdl_file', None)
-        if lcdl_file and Path(lcdl_file).exists():
-            with open(lcdl_file, 'r') as f:
-                lcdl_data = json.load(f)
-            LCDL = np.array(lcdl_data['LCDL']).reshape(-1, 1)
-        else:
-            LCDL = None
-        optimizer.add_soc_constraint(epsilon, LCDL=LCDL)
-
     # 求解上界（最大化）
     print("\n" + "=" * 50)
     print("求解功率上界（最大化）")
     print("=" * 50)
-    pUp, eUp = optimizer.optimize(direction='max')
+    optimizer, pUp, eUp = _optimize_powerflow_extreme(
+        network_file, node_config, q_ratio, soc_config, direction='max'
+    )
 
     resource_powers_up = optimizer.get_resource_power_values()
     print("\n各节点资源功率 (kW):")
@@ -1117,25 +1152,12 @@ def main_with_config(config_file: str = None):
     p_baseline = optimizer.p_baseline
     details_up = optimizer.get_optimization_details()
 
-    # 重新创建优化器求解下界
-    optimizer2 = PowerFlowAggregationOptimizer(network_file, node_config, q_ratio=q_ratio)
-
-    # 同样添加SOC约束
-    if soc_flag:
-        epsilon = soc_config.get('epsilon', 0.1)
-        lcdl_file = soc_config.get('lcdl_file', None)
-        if lcdl_file and Path(lcdl_file).exists():
-            with open(lcdl_file, 'r') as f:
-                lcdl_data = json.load(f)
-            LCDL = np.array(lcdl_data['LCDL']).reshape(-1, 1)
-        else:
-            LCDL = None
-        optimizer2.add_soc_constraint(epsilon, LCDL=LCDL)
-
     print("\n" + "=" * 50)
     print("求解功率下界（最小化）")
     print("=" * 50)
-    pDown, eDown = optimizer2.optimize(direction='min')
+    optimizer2, pDown, eDown = _optimize_powerflow_extreme(
+        network_file, node_config, q_ratio, soc_config, direction='min'
+    )
 
     resource_powers_down = optimizer2.get_resource_power_values()
     print("\n各节点资源功率 (kW):")

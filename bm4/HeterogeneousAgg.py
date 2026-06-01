@@ -2,6 +2,7 @@
 import json
 import numpy as np
 import cvxpy as cp
+from copy import deepcopy
 from pathlib import Path
 from typing import Dict, List, Any, Optional
 
@@ -233,6 +234,9 @@ class AggregatedOptimization:
 		self.binary_variables = {}
 		self.constraints = []
 		self.soc_info = {"enabled": False}
+		self.soc_epsilon = None
+		self.soc_matrix = None
+		self.soc_absolute_tolerance = None
 
 		# 优先从配置文件获取全局参数，否则从资源中获取
 		global_cfg = self.config.get('global', {})
@@ -338,41 +342,56 @@ class AggregatedOptimization:
 			return
 
 		epsilon = soc_cfg.get('epsilon', 0.0065)
+		absolute_tolerance = soc_cfg.get('absolute_tolerance', 1e-5)
 
 		lcdl, lcdl_type = resolve_lcdl_from_config(soc_cfg, self.dim)
 		print(f"Using LCDL: {lcdl_type}")
 
 		# 构建A矩阵并添加约束
 		A = build_soc_matrix(self.dim, self.deltaT, lcdl)
-		self.add_soc_constraint(epsilon, A)
+		self.add_soc_constraint(epsilon, A, absolute_tolerance)
 		self.soc_info = {
 			"enabled": True,
 			"epsilon": epsilon,
 			"lcdl_type": lcdl_type,
 			"lcdl": lcdl.tolist(),
-			"rhs": "epsilon * abs(e)",
+			"rhs": "epsilon * abs(e) + absolute_tolerance",
+			"absolute_tolerance": absolute_tolerance,
 		}
 		print(f"SOC constraint enabled: epsilon={epsilon}")
 
-	def add_soc_constraint(self, epsilon: float, A: np.ndarray):
+	def add_soc_constraint(self, epsilon: float, A: np.ndarray, absolute_tolerance: float = 1e-5):
 		"""添加SOC约束"""
-		e_abs = cp.Variable(1, nonneg=True)
-		self.variables['soc_e_abs'] = e_abs
-		self.constraints.append(e_abs >= self.e)
-		self.constraints.append(e_abs >= -self.e)
-		self.constraints.append(cp.SOC(epsilon * e_abs, A @ self.P))
+		self.soc_epsilon = epsilon
+		self.soc_matrix = A
+		self.soc_absolute_tolerance = absolute_tolerance
 		return self
 
-	def maximize_energy(self):
+	def _soc_constraints_for_energy_sign(self, energy_sign: Optional[int]):
+		if not self.soc_info["enabled"]:
+			return []
+		if energy_sign == 1:
+			return [
+				self.e >= 0,
+				cp.SOC(self.soc_epsilon * self.e + self.soc_absolute_tolerance, self.soc_matrix @ self.P),
+			]
+		if energy_sign == -1:
+			return [
+				self.e <= 0,
+				cp.SOC(self.soc_epsilon * (-self.e) + self.soc_absolute_tolerance, self.soc_matrix @ self.P),
+			]
+		raise ValueError("energy_sign must be 1 or -1 when LCDL constraint is enabled")
+
+	def maximize_energy(self, energy_sign: Optional[int] = None):
 		"""最大化能量"""
 		obj = cp.Maximize(cp.sum(self.P))
-		prob = cp.Problem(obj, self.constraints)
+		prob = cp.Problem(obj, self.constraints + self._soc_constraints_for_energy_sign(energy_sign))
 		return prob
 
-	def minimize_energy(self):
+	def minimize_energy(self, energy_sign: Optional[int] = None):
 		"""最小化能量"""
 		obj = cp.Minimize(cp.sum(self.P))
-		prob = cp.Problem(obj, self.constraints)
+		prob = cp.Problem(obj, self.constraints + self._soc_constraints_for_energy_sign(energy_sign))
 		return prob
 
 	def get_variable(self, name: str):
@@ -473,6 +492,59 @@ def get_solver(solver_name: str):
 	return solvers.get(solver_name.upper(), cp.ECOS_BB)
 
 
+def solve_energy_extreme(resources, config, direction, solver, verbose=False):
+	"""Solve both convex energy-sign branches required by the LCDL absolute value."""
+	soc_enabled = config.get('soc_constraint', {}).get('flag', False)
+	energy_signs = (1, -1) if soc_enabled else (None,)
+	solutions = []
+
+	for energy_sign in energy_signs:
+		opt = AggregatedOptimization(resources, config)
+		opt.build()
+		prob = opt.maximize_energy(energy_sign) if direction == 'max' else opt.minimize_energy(energy_sign)
+		try:
+			prob.solve(solver=solver, verbose=verbose)
+		except cp.error.SolverError as exc:
+			print(f"Skipping LCDL energy-sign branch sign={energy_sign}: {exc}")
+			continue
+
+		if prob.status in (cp.OPTIMAL, cp.OPTIMAL_INACCURATE) and opt.e.value is not None and opt.P.value is not None:
+			e_value = float(np.asarray(opt.e.value).reshape(-1)[0])
+			solutions.append((e_value, opt, prob, energy_sign))
+
+	if not solutions:
+		raise ValueError(f"No feasible {direction} energy branch found")
+
+	selector = max if direction == 'max' else min
+	e_value, opt, prob, energy_sign = selector(solutions, key=lambda item: item[0])
+	print(f"Selected LCDL energy-sign branch: sign={energy_sign}, e={e_value}")
+	return opt, prob
+
+
+def derive_feasible_lcdl_from_file(filepath, solver_name='ECOS_BB'):
+	"""Build an auto-generated LCDL from the center of unconstrained bound shapes."""
+	resource = load_single_resource(filepath)
+	resources = {resource['resource_type']: resource}
+	config = {'soc_constraint': {'flag': False}}
+	solver = get_solver(solver_name)
+	opt_up, _ = solve_energy_extreme(resources, deepcopy(config), 'max', solver)
+	opt_down, _ = solve_energy_extreme(resources, deepcopy(config), 'min', solver)
+	powers = [opt_up.P.value.flatten(), opt_down.P.value.flatten()]
+	totals = [float(np.sum(power)) for power in powers]
+	significant_total = max(max(abs(total) for total in totals) * 1e-6, 1e-9)
+	profiles = []
+
+	for power, total in zip(powers, totals):
+		if abs(total) > significant_total:
+			profiles.append(power / total)
+
+	if not profiles:
+		return generate_default_lcdl(resource['global']['dim']).tolist()
+
+	lcdl = np.mean(profiles, axis=0)
+	return (lcdl / np.sum(lcdl)).tolist()
+
+
 def run_heterogeneous_aggregation_data(config, resource_results=None):
 	"""执行异类聚合并返回JSON数据，不读写中间文件"""
 	config = load_config(config)
@@ -499,19 +571,13 @@ def run_heterogeneous_aggregation_data(config, resource_results=None):
 	solver = get_solver(solver_cfg.get('name', 'ECOS_BB'))
 	verbose = solver_cfg.get('verbose', False)
 
-	opt = AggregatedOptimization(resources, config)
-	opt.build()
-	prob = opt.maximize_energy()
-	prob.solve(solver=solver, verbose=verbose)
+	opt, prob = solve_energy_extreme(resources, config, 'max', solver, verbose)
 
 	print(f"\nMaximize - Status: {prob.status}")
 	print(f"e_up: {opt.e.value}")
 	print(f"P_up: {opt.P.value.flatten()}")
 
-	opt2 = AggregatedOptimization(resources, config)
-	opt2.build()
-	prob2 = opt2.minimize_energy()
-	prob2.solve(solver=solver, verbose=verbose)
+	opt2, prob2 = solve_energy_extreme(resources, config, 'min', solver, verbose)
 
 	print(f"\nMinimize - Status: {prob2.status}")
 	print(f"e_down: {opt2.e.value}")
@@ -581,20 +647,14 @@ def run_heterogeneous_aggregation(config_path='HeterAggInput/heter_agg_config.js
 	verbose = solver_cfg.get('verbose', False)
 
 	# 构建并求解最大化问题
-	opt = AggregatedOptimization(resources, config)
-	opt.build()
-	prob = opt.maximize_energy()
-	prob.solve(solver=solver, verbose=verbose)
+	opt, prob = solve_energy_extreme(resources, config, 'max', solver, verbose)
 
 	print(f"\nMaximize - Status: {prob.status}")
 	print(f"e_up: {opt.e.value}")
 	print(f"P_up: {opt.P.value.flatten()}")
 
 	# 构建并求解最小化问题
-	opt2 = AggregatedOptimization(resources, config)
-	opt2.build()
-	prob2 = opt2.minimize_energy()
-	prob2.solve(solver=solver, verbose=verbose)
+	opt2, prob2 = solve_energy_extreme(resources, config, 'min', solver, verbose)
 
 	print(f"\nMinimize - Status: {prob2.status}")
 	print(f"e_down: {opt2.e.value}")

@@ -7,7 +7,7 @@ import shutil
 
 from BlackBoxUserCapability import build_black_box_user_bounds
 from HomogeneousAgg import run_homogeneous_aggregation
-from HeterogeneousAgg import run_heterogeneous_aggregation
+from HeterogeneousAgg import derive_feasible_lcdl_from_file, run_heterogeneous_aggregation
 from PFAgg import main_with_config
 from ParamIdentification.common import read_json, write_json
 from ParamIdentification.config_adapter import build_existing_algorithm_configs
@@ -24,6 +24,7 @@ NODE_RESOURCE_TYPES = {
 }
 
 SOC_EPSILON = 0.0065
+SOC_ABSOLUTE_TOLERANCE = 1e-5
 
 TIME_SCALES = {
     "realtime": {
@@ -179,14 +180,26 @@ def _lcdl_for_resource(time_scale_key, time_context, resource_type=None, items=N
     return _horizontal_lcdl(dim), "horizontal"
 
 
-def _soc_constraint(time_scale_key, time_context, resource_type=None, items=None):
-    lcdl, lcdl_type = _lcdl_for_resource(time_scale_key, time_context, resource_type, items)
+def _soc_constraint(
+    time_scale_key,
+    time_context,
+    resource_type=None,
+    items=None,
+    lcdl_override=None,
+    lcdl_type_override=None,
+):
+    if lcdl_override is None:
+        lcdl, lcdl_type = _lcdl_for_resource(time_scale_key, time_context, resource_type, items)
+    else:
+        lcdl = lcdl_override
+        lcdl_type = lcdl_type_override or "derived"
     return {
         "flag": True,
         "epsilon": SOC_EPSILON,
+        "absolute_tolerance": SOC_ABSOLUTE_TOLERANCE,
         "lcdl": lcdl,
         "lcdl_type": lcdl_type,
-        "rhs": "epsilon * abs(e)",
+        "rhs": "epsilon * abs(e) + absolute_tolerance",
     }
 
 
@@ -264,7 +277,7 @@ def _summary_for_scale(
             "powerBoundary": "任一时段满足 pDown[t] <= p[t] <= pUp[t]",
             "eUp": "总能量上限，单位通常为 kWh",
             "eDown": "总能量下限，单位通常为 kWh",
-            "socConstraint": "LCDL/SOC 形状约束使用 ||A @ P|| <= epsilon * abs(e)，避免PV等负功率资源因右端为负而无解",
+            "socConstraint": "LCDL/SOC 形状约束使用 ||A @ P|| <= epsilon * abs(e) + absolute_tolerance，避免PV等负功率资源因右端为负而无解，并处理零能量附近的数值残差",
             "document": "BM4业务口径说明.md",
         },
         "BM4-3": {
@@ -328,6 +341,23 @@ def run_bm4_for_time_scale(time_scale_key, identified):
         run_homogeneous_aggregation(_rel(input_dir / filename), _rel(output))
         resource_outputs[data["resource_type"]] = output
 
+    derived_lcdl_cache = {}
+
+    def soc_constraint_for_output(resource_type, source, items=None):
+        if time_scale_key == "dayahead" and resource_type in {"EV", "PV"}:
+            cache_key = str(source)
+            if cache_key not in derived_lcdl_cache:
+                derived_lcdl_cache[cache_key] = derive_feasible_lcdl_from_file(cache_key)
+            return _soc_constraint(
+                time_scale_key,
+                time_context,
+                resource_type,
+                items,
+                lcdl_override=derived_lcdl_cache[cache_key],
+                lcdl_type_override=f"{resource_type.lower()}_dayahead_feasible",
+            )
+        return _soc_constraint(time_scale_key, time_context, resource_type, items)
+
     transformer_dir = output_root / "BM4-3-transformer_homogeneous"
     transformer_dir.mkdir(parents=True)
     for source in resource_outputs.values():
@@ -346,10 +376,9 @@ def run_bm4_for_time_scale(time_scale_key, identified):
                 "description": f"BM4-3 台区级同类资源功率上下界（{time_context['name']}尺度）: {resource_type}",
             },
             "global": {"dim": None, "deltaT": None, "tNow": None},
-            "soc_constraint": _soc_constraint(
-                time_scale_key,
-                time_context,
+            "soc_constraint": soc_constraint_for_output(
                 resource_type,
+                source,
                 _resource_items(configs_by_resource_type[resource_type]),
             ),
             "solver": {"name": "ECOS_BB", "verbose": False},
@@ -388,7 +417,7 @@ def run_bm4_for_time_scale(time_scale_key, identified):
                     "description": f"BM4-2 单体资源调节能力计算（{time_context['name']}尺度）: {device_name}",
                 },
                 "global": {"dim": None, "deltaT": None, "tNow": None},
-                "soc_constraint": _soc_constraint(time_scale_key, time_context, resource_type, [item]),
+                "soc_constraint": soc_constraint_for_output(resource_type, single_homo, [item]),
                 "solver": {"name": "ECOS_BB", "verbose": False},
             }
             cfg_path = output_root / "_bm42_single_heter_configs" / f"{safe_device_name}.json"
@@ -463,7 +492,15 @@ def run_bm4_for_time_scale(time_scale_key, identified):
                 "description": f"BM4-3 台区级异类资源聚合能力评估（{time_context['name']}尺度，node_{bus}）",
             },
             "global": {"dim": None, "deltaT": None, "tNow": None},
-            "soc_constraint": _soc_constraint(time_scale_key, time_context, resource_type_for_lcdl, items_for_lcdl),
+            "soc_constraint": (
+                soc_constraint_for_output(
+                    resource_type_for_lcdl,
+                    resource_outputs[resource_type_for_lcdl],
+                    items_for_lcdl,
+                )
+                if resource_type_for_lcdl
+                else _soc_constraint(time_scale_key, time_context)
+            ),
             "solver": {"name": "ECOS_BB", "verbose": False},
         }
         node_cfg_path = output_root / "HeterAggInput" / "node_heterogeneous" / f"node_{bus}_heter_config.json"
